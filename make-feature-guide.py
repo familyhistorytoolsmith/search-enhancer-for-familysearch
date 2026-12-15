@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.0.30"
+VERSION = "1.0.34"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -178,7 +178,7 @@ story = []
 COVER_W = 5.6 * inch
 story += [banner("marquee-1400x560.png", 52, COVER_W), Spacer(1, 7),
           P("A Chrome extension that adds pre-filled record searches to a FamilySearch person page "
-            "\u00b7 reference sheet for version %s, November 2026 "
+            "\u00b7 reference sheet for version %s, December 2026 "
             "\u00b7 install from <b>tinyurl.com/searchenhancer</b>" % VERSION, subc),
           Spacer(1, 4), rule(), Spacer(1, 6)]
 
@@ -231,7 +231,7 @@ rows = [
     [icon("ig32.png") + "IrishGenealogy " + TRI, "Irish events",
      "Ireland\u2019s free official civil indexes (with register images) and church registers"],
     [icon("news32.png") + "Newspapers " + TRI, "everyone",
-     "Newspapers.com, OldNews, GenealogyBank, Chronicling America, Findmypast newspapers, Trove, Papers Past \u2014 by region"],
+     "Newspapers.com, OldNews, GenealogyBank, Chronicling America, Findmypast, British Newspaper Archive, Trove, Papers Past"],
 ]
 data = [[P(c, cellh) for c in rows[0]]] + [[P(c, cell) for c in r] for r in rows[1:]]
 tbl = Table(data, colWidths=[1.75 * inch, 1.55 * inch, 3.8 * inch], repeatRows=1)
@@ -417,7 +417,8 @@ story += block(heading("IrishGenealogy " + TRI + " \u2014 Ireland\u2019s free of
 ])
 story += block(heading("Newspapers " + TRI + " \u2014 grouped by region, only for countries the person touched", "news32.png"), [
     "<b>Worldwide:</b> Newspapers.com, OldNews (MyHeritage). <b>United States:</b> GenealogyBank, the free Chronicling America "
-    "(to 1963). <b>UK &amp; Ireland:</b> Findmypast\u2019s British &amp; Irish newspapers. <b>Australia:</b> the free Trove. "
+    "(to 1963). <b>UK &amp; Ireland:</b> Findmypast\u2019s British &amp; Irish newspapers, and the British Newspaper Archive itself "
+    "(the name plus a town, one entry per town). <b>Australia:</b> the free Trove. "
     "<b>New Zealand:</b> the free Papers Past.",
     "Each search uses the first name and surname as an exact phrase with the life span (birth to death + 2) as the date window (Findmypast is sent the birth and death years instead); "
     "a married woman gets one entry per name, the married ones starting at that marriage\u2019s year.",
@@ -440,10 +441,11 @@ story += bullets([
 # ================= beyond the panel =================
 story += section("Beyond the Search Records panel")
 
-story += block(heading("Map pins on the person page and the Sources tab"), [
+story += block(heading("Map pins on the person page, the Sources tab and in a tree view"), [
     "A <b>%s map</b> link follows every place on the person page \u2014 the birth, christening, death and burial places, each "
     "marriage place, the residences and other facts under <i>Other Information</i> \u2014 and every place field of an expanded "
-    "record on the Sources tab. Click it and Google Maps opens pinned on that place." % PIN,
+    "record on the Sources tab. Click it and Google Maps opens pinned on that place. "
+    "A <b>tree view</b>’s side panel gets the same links." % PIN,
     "The place is located first with OpenStreetMap\u2019s free geocoder (only on the click; a namesake is settled by the other "
     "places on the page). A country, state or county opens <b>framed</b> \u2014 the map fitted to the region with its boundary "
     "drawn \u2014 rather than pinned at its centre. A 1940 census\u2019s \u201cSame Place\u201d points at the record\u2019s own event place.",
@@ -515,7 +517,7 @@ story += section("Good to know")
 story += bullets([
     "<b>Accounts and costs.</b> Free with no login: FreeBMD, IrishGenealogy, Chronicling America, Trove, Papers Past, FamilySearch itself. "
     "Free account: GRO, ScotlandsPeople (index results; images cost credits). Subscription to view records: Ancestry, "
-    "MyHeritage, Findmypast, Newspapers.com, GenealogyBank, RootsIreland (its counts are free).",
+    "MyHeritage, Findmypast, Newspapers.com, GenealogyBank, British Newspaper Archive, RootsIreland (counts free).",
     "<b>Both FamilySearch person pages</b> are supported \u2014 the classic page and the new Labs page \u2014 and the rows follow "
     "FamilySearch\u2019s own styling, so they look native.",
     "<b>The searches are suggestions.</b> Attaching a record is still your decision on the results page; the extension never "
