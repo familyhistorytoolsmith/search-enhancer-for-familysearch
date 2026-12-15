@@ -19,11 +19,11 @@ Facts behind the choices (read off Google's dashboard docs 2026-10-30) are in CL
 
 Upload the newest `search-enhancer-for-familysearch-v<version>.zip`, built by `build-store-zip.ps1` at the
 repo root (manifest.json at the zip root; the script checks that) — the same file a GitHub Release
-carries. Newest: `search-enhancer-for-familysearch-v1.0.30.zip` (built 2026-11-28, SHA-256
-`653286F0803D2B3BC0BE261164CB7411BE6F263DDBB549F76C2FF70F1A525C5E` — "Extend reservations" on the
-Temple reservations list, on by default; a demo and a rehearse-only switch under Advanced; the
-Advanced group collapsed; shorter settings texts). Submitted for review 2026-11-28 and LIVE: the
-copy installed from the store reads 1.0.30 (seen 2026-12-07; the publication day was not noted).
+carries. Newest: `search-enhancer-for-familysearch-v1.0.34.zip` (built 2026-12-14, SHA-256
+`E4915FBC632928AD644044F3DE329BE44D3A6D4E62954678E4280E02DDF15814` — British Newspaper Archive
+entries in the Newspapers menu; map pins in the side panel of a tree view; no pin on the merge
+page's "Family members" line). NOT yet uploaded to the store. The store copy is 1.0.30 (built
+2026-11-28, submitted that day, seen live 2026-12-07; the publication day was not noted).
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
