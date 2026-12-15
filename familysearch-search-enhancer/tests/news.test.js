@@ -115,4 +115,52 @@ check("settings: host.findmypast = findmypast.co.uk → the Findmypast newspaper
 delete FSSE.settings;
 check("settings: nothing stored → findmypast.com as before", opts(charles).filter((x) => /Findmypast newspapers/.test(x.label)).every((x) => /^https:\/\/www\.findmypast\.com\//.test(x.url)));
 
+// 9. v1.0.31–32 — the British Newspaper Archive itself: Kevin's grammar (keywords + names +
+// startdate / enddate / exactdate + sid), one entry per name and town.
+const bnaOf = (p) => opts(p).filter((x) => /^British Newspaper Archive/.test(x.label));
+let b = bnaOf(charles);
+console.log("Charles BNA:", b.map((x) => x.label).join(" | "));
+check("BNA: two towns for Charles, the death place first", b.length === 2 &&
+  b[0].label === 'British Newspaper Archive — "Charles Bellwood" + York 1805–1881' && b[1].label === 'British Newspaper Archive — "Charles Bellwood" + Crayke 1805–1881', b.map((x) => x.label).join(" | "));
+check("BNA: Kevin's URL shape, byte for byte",
+  b[1].url === "https://www.britishnewspaperarchive.com/search-newspapers/results?keywords=crayke&names=charles%20bellwood&startdate=1805-01-01&enddate=1881-12-31&exactdate=true&sid=107", b[1].url);
+check("BNA: in the UK & Ireland group, after the Findmypast entries, tooltip names the event and the dates",
+  b.every((x) => x.group === "UK & Ireland") && opts(charles).findIndex((x) => /^British/.test(x.label)) > opts(charles).findIndex((x) => /^Findmypast/.test(x.label)) &&
+  /keyword York \(the death place\)/.test(b[0].tooltip) && /papers dated 1805–1881./.test(b[0].tooltip), b[0].tooltip);
+check("BNA: none for a US-only person", bnaOf(ellen).length === 0);
+// A parish before the town, a county alone, a nation alone, a two-word town.
+const towns = (places) => FSSE.bnaTowns({ ...charles, birthPlace: places[0], deathPlace: places[1] }).map((t) => t.town).join("|");
+check("BNA towns: a church or parish first component yields the town after it; a bare county or nation yields nothing",
+  towns(["Yorkshire, England, United Kingdom", "St. Helen Walls, York, Yorkshire, England, United Kingdom"]) === "York" &&
+  towns(["Scotland", "England"]) === "" &&
+  towns(["Chipping Campden, Gloucestershire, England, United Kingdom", "Perth, Western Australia, Australia"]) === "Chipping Campden",
+  towns(["Yorkshire, England, United Kingdom", "St. Helen Walls, York, Yorkshire, England, United Kingdom"]));
+b = bnaOf({ ...charles, birthPlace: "England", deathPlace: "Yorkshire, England" });
+check("BNA: no town on the page → the name alone, no keywords parameter",
+  b.length === 1 && b[0].url === "https://www.britishnewspaperarchive.com/search-newspapers/results?names=charles%20bellwood&startdate=1805-01-01&enddate=1881-12-31&exactdate=true&sid=107" && b[0].label === 'British Newspaper Archive — "Charles Bellwood" 1805–1881', b.map((x) => x.url).join(" | "));
+// Doris: b. 1897 Fishponds, m. 1920 Bristol (Roberts), d. 1980 Chipping Campden.
+const doris = {
+  id: "D", given: "Doris Annie", surname: "Hiscocks", sex: "Female", living: false, fullName: "Doris Annie Hiscocks",
+  birthYear: "1897", birthPlace: "Fishponds, Gloucestershire, England, United Kingdom", deathYear: "1980", deathPlace: "Chipping Campden, Gloucestershire, England, United Kingdom",
+  spouseSurnames: ["Roberts"], marriedSurnames: ["Roberts"],
+  spouses: [{ name: "John Roberts", surname: "Roberts", id: "R", marriageDate: "1920", marriageYear: "1920", marriagePlace: "Bristol, Gloucestershire, England, United Kingdom" }],
+  facts: [{ kind: "Residence", year: "1939", place: "Bristol, Gloucestershire, England, United Kingdom", text: "" }],
+};
+b = bnaOf(doris);
+console.log("Doris BNA:", b.map((x) => x.label).join(" | "));
+check("BNA: maiden name under all three towns, married name without the birthplace (before the marriage)",
+  b.map((x) => x.label.replace("British Newspaper Archive — ", "")).join(" | ") ===
+  '"Doris Hiscocks" + Chipping Campden 1897–1982 | "Doris Hiscocks" + Bristol 1897–1982 | "Doris Hiscocks" + Fishponds 1897–1982 | "Doris Roberts" + Chipping Campden 1920–1982 | "Doris Roberts" + Bristol 1920–1982',
+  b.map((x) => x.label).join(" | "));
+check("BNA: a two-word town, the first given name only, the married name dated from the marriage",
+  /keywords=chipping%20campden&names=doris%20roberts&startdate=1920-01-01&enddate=1982-12-31&exactdate=true&sid=107$/.test(b[3].url), b[3].url);
+b = bnaOf({ ...charles, birthYear: null, deathYear: null });
+check("BNA: no birth or death year → no date parameters, and the tooltip says so",
+  b.length === 2 && b[0].url === "https://www.britishnewspaperarchive.com/search-newspapers/results?keywords=york&names=charles%20bellwood&sid=107" && /No dates are sent/.test(b[0].tooltip), b[0] && b[0].url);
+b = bnaOf(doris);
+b = bnaOf({ ...doris, facts: [
+  { kind: "Residence", year: "1911", place: "Bath, Somerset, England", text: "" },
+  { kind: "Residence", year: "1921", place: "Gloucester, Gloucestershire, England", text: "" }] });
+check("BNA: at most three towns per name", b.filter((x) => /Hiscocks/.test(x.label)).length === 3 && !b.some((x) => /Fishponds/.test(x.label)), b.map((x) => x.label).join(" | "));
+
 process.exit(fails ? 1 : 0);

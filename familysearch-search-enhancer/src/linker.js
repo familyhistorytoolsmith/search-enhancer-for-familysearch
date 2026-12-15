@@ -103,6 +103,11 @@
     "Custom Fact", "Other Event", "Other Fact", "Military Induction",
     // v0.2.128 — record-index fields the two INDEX_* shapes below do not cover.
     "Age at Death", "Relationship to Head of Household",
+    // v1.0.33 — the merge page (/tree/person/merge/A/B, a person-page path) asks "Select all
+    // details that support this merge" as a tick list: Name · Birth · … · Marriage · Family
+    // members. Its last line is a label like the others, never Marriage's place (Kevin's Mary
+    // Slight merge, 2026-12-14: "Family members 📍 map").
+    "Family Members",
   ];
   // Facts whose value is a place even without a comma or a preceding date ("Birth" →
   // "Gloucestershire" on an 1841 census).
@@ -126,7 +131,7 @@
     "household", "event type", "record type", "description", "notes", "note",
     "caste", "clan name", "national id", "tribe name", "title of nobility", "affiliation",
     "life sketch", "religious affiliation", "custom fact", "other fact",
-    "age at death", "relationship to head of household",
+    "age at death", "relationship to head of household", "family members",
   ]);
   const LABEL_RE = new RegExp("^(" + LABELS.join("|") + "|Other \\([^)]*\\))(?:\\s*•\\s*\\d+\\s*Sources?)?$", "i");
   // v0.2.128 — the Sources tab is a person page too, and an expanded source shows the record's
@@ -172,8 +177,18 @@
   const RENDERED_RE = /^(Person of Record|Tree Person|Parents (on Record|in Tree)|Children (on Record|in Tree)|Not your family)/i;
   const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "TEMPLATE", "SVG", "TITLE", "HEAD"]);
 
+  // v1.0.34 — the tree views (/tree/pedigree/landscape|portrait|fanchart|descendancy/<PID>): a
+  // click on a person opens a SIDE PANEL with a summary ("Birth:" 1827 / the place) and a Vitals
+  // section in the person page's own label · chip · date · place shape. Pins go after the
+  // panel's places only — never on the tree cards (Kevin, 2026-12-14: "very little real estate").
+  const TREE_RE = /\/tree\/pedigree\//i;
+  const PANEL_HEAD_RE = /^Vitals$/i; // the panel's section heading: its left edge + ancestors mark the panel
+  const PANEL_PAD = 80; // the panel's own content starts within this to the left of that heading
+  const COLON_LABEL_RE = /^([A-Za-z][A-Za-z' ]{1,30}):\s*(.*)$/; // the summary's "Birth:" / "Birth: 1827"
+
   const isLinkerPage = () => LINKER_RE.test(String((globalThis.location && location.pathname) || ""));
   const isPersonPage = () => PERSON_RE.test(String((globalThis.location && location.pathname) || ""));
+  const isTreeViewPage = () => TREE_RE.test(String((globalThis.location && location.pathname) || ""));
 
   // "1897", "31 Mar 1901", "March 1901", "about 1896", "from 1901 to 1911", "1896–1901".
   function isDateText(t) {
@@ -320,18 +335,64 @@
     return null;
   }
 
+  // v1.0.34 — a summary label of the tree view's side panel: "Birth:" (the date and place in
+  // texts of their own) or "Birth: 1827" in one text. Place facts only; `rest` = what follows
+  // the colon in the same text.
+  function colonLabel(t) {
+    const m = String(t || "").replace(/\s+/g, " ").trim().match(COLON_LABEL_RE);
+    if (!m) return null;
+    const lab = parseLabel(m[1]);
+    if (!lab || !lab.placeFact) return null;
+    return Object.assign(lab, { colon: true, rest: m[2].trim() });
+  }
+  const within = (n, root) => {
+    for (let x = n, i = 0; x && i < 80; x = x.parentNode || x.host, i++) if (x === root) return true;
+    return false;
+  };
+  // v1.0.34 — where the tree view's side panel is: the shown "Vitals" heading (the rightmost,
+  // should the page hold several) gives the left edge, and its ancestors, for as long as they
+  // start no further left than the panel does, give the panel's own element — so a tree card
+  // lying under the open panel is not taken for part of it. Null = no panel open.
+  function panelScope(units) {
+    let head = null;
+    for (const u of units) {
+      if (!PANEL_HEAD_RE.test(u.text) || !visible(u)) continue;
+      if (!head || measure(u).left > measure(head).left) head = u;
+    }
+    if (!head) return null;
+    const minLeft = measure(head).left - PANEL_PAD;
+    let root = head.host;
+    for (let p = root && (root.parentNode || root.host), n = 0; p && n < 40; p = p.parentNode || p.host, n++) {
+      if (p.nodeType === 11) continue; // a shadow root: on to its host
+      if (p.nodeType !== 1 || /^(BODY|HTML)$/.test(tagOf(p))) break;
+      const r = rectOf(p);
+      if (r.width > 0 && r.left < minLeft) break; // wider than the panel: the page around it
+      root = p;
+    }
+    return { minLeft, root, head };
+  }
+  const inPanel = (u, scope) => measure(u).left >= scope.minLeft && within(u.host, scope.root);
+
   // Every fact place on the page: {node, host, place, fact, date, side, top, left, labelTop}.
   // mode "person" (v0.2.125 — the person page's Vitals / couple blocks / Other Information):
   // a value beside its label must sit within BESIDE_PX, every place is a single (`solo`).
+  // mode "panel" (v1.0.34 — the tree view's side panel): as "person", only labels inside the
+  // panel count, the summary's colon labels are labels too, and a line under a label may align
+  // with the label itself although a date sits beside it ("Birth:" 1827 / the place).
   function scanPlaces(units, mode) {
-    const person = mode === "person";
+    const panel = mode === "panel";
+    const person = mode === "person" || panel;
+    const scope = panel ? panelScope(units) : null;
+    if (panel && !scope) return [];
+    const labelOf = panel ? (t) => parseLabel(t) || colonLabel(t) : parseLabel;
     const mid = (globalThis.innerWidth || 0) / 2;
     const places = [];
     const seen = new Set();
     for (let i = 0; i < units.length; i++) {
       const u = units[i];
-      const lab = parseLabel(u.text);
+      const lab = labelOf(u.text);
       if (!lab || !visible(u)) continue;
+      if (scope && !inPanel(u, scope)) continue; // a tree card's "Marriage:" — not the panel's
       const L = measure(u);
       let alignLeft = L.left;
       let tree = lab.tree;
@@ -339,10 +400,33 @@
       let first = true;
       let titleSeen = !lab.titled; // a Custom Event's first line is its title (v0.2.127)
       let date = null;
+      if (lab.colon && lab.rest) {
+        // "Birth: 1827" in ONE text — the date is noted and the place follows in its own text;
+        // "Birth: 1827 Spalding, Lincolnshire" → the place is in this very text; "Death:
+        // Deceased" → nothing to pin.
+        let rest = lab.rest;
+        const dm = rest.match(DATE_PREFIX_RE);
+        if (isDateText(rest)) {
+          date = rest;
+          rest = "";
+        } else if (dm && isDateText(dm[1])) {
+          date = dm[1];
+          rest = dm[2];
+        }
+        if (rest) {
+          if (looksLikePlace(rest, { placeFact: true, afterDate: !!date, first: true }) && !seen.has(u.node)) {
+            seen.add(u.node);
+            places.push({ node: u.node, host: u.host, place: rest, fact: lab.fact, date, side: "tree", top: L.top, left: L.left, labelTop: L.top, partner: null, solo: true });
+          }
+          continue;
+        }
+        afterDate = true;
+        first = false;
+      }
       for (let j = i + 1, n = 0; j < units.length && n < SCAN_MAX; j++, n++) {
         const v = units[j];
         const t = v.text;
-        if (parseLabel(t)) break; // the next fact
+        if (labelOf(t)) break; // the next fact
         if (SOURCES_CHIP_RE.test(t)) {
           tree = true; // "• 2 Sources" rendered as its own text
           continue;
@@ -352,7 +436,7 @@
         if (!visible(v)) continue; // screen-reader / collapsed copies are not part of the shown fact
         const R = measure(v);
         const sameLine = Math.abs(R.top - L.top) <= LINE_PX && R.left > L.left && (!person || R.left - L.left <= BESIDE_PX);
-        const below = R.top > L.top + LINE_PX && R.top - L.top <= BLOCK_PX && Math.abs(R.left - alignLeft) <= ALIGN_PX;
+        const below = R.top > L.top + LINE_PX && R.top - L.top <= BLOCK_PX && (Math.abs(R.left - alignLeft) <= ALIGN_PX || (panel && Math.abs(R.left - L.left) <= ALIGN_PX));
         if (!sameLine && !below) break; // left this fact's block
         if (sameLine) alignLeft = R.left; // values beside the label: later lines align with them
         v.under = lab; // the label this value sits under (the diagnostics read it)
@@ -1400,6 +1484,7 @@
         try {
           tick(); // every link of this place now carries the located URL / distance
           tickPerson(); // (each is a no-op off its own page)
+          tickPanel();
         } catch (_) {}
       })
       .catch((err) => {
@@ -1454,7 +1539,7 @@
   // Add/refresh a link right after every place's text; drop links no place claims any more.
   function inject(scan, mode) {
     const places = scanPlaces(scan.units, mode);
-    if (mode !== "person") pairPlaces(places); // the person page has one side only: every place is a pin of its own
+    if (mode !== "person" && mode !== "panel") pairPlaces(places); // the person page / the tree view's panel has one side only: every place is a pin of its own
     const keep = new Set();
     for (const p of places) {
       const spec = linkFor(p);
@@ -1507,8 +1592,11 @@
 
   // One scan/inject cycle per page kind — "linker" (v0.2.80, `[FSSE] linker:` lines) and
   // "person" (v0.2.125, `[FSSE] places:` lines) — each with its own change-logging state.
-  const PREFIX = { linker: "linker", person: "places" };
-  const states = { linker: { sig: null, diag: null, structure: null, on: null }, person: { sig: null, diag: null, structure: null, on: null } };
+  // "panel" (v1.0.34, `[FSSE] panel:` lines) = the tree view's person side panel.
+  const PREFIX = { linker: "linker", person: "places", panel: "panel" };
+  const blank = () => ({ sig: null, diag: null, structure: null, on: null });
+  const states = { linker: blank(), person: blank(), panel: blank() };
+  const WHERE = { linker: "linker", person: "person page", panel: "tree view's side panel" };
   const at = (p) => `@(${Math.round(p.left)},${Math.round(p.labelTop != null ? p.labelTop : p.top)})`;
   const shown = (p) => (p.rawPlace ? `"${p.rawPlace}" → "${p.place}"` : `"${p.place}"`); // v0.2.131: "Same Place" → the Event Place it stands for
 
@@ -1548,14 +1636,46 @@
     state.on = true;
     const scan = textUnits(document);
     const places = inject(scan, mode);
-    const sig = places.map((p) => `${p.side}:${p.fact}${at(p)}:${p.place}>${p.partner ? p.partner.place : "-"}`).join("|");
+    const solo = mode !== "linker";
+    const panel = mode === "panel";
+    // The tree view: everything below is about the side panel alone — the tree's own cards
+    // (dozens of them, each with places) are not misses. No panel open → nothing more to say,
+    // unless a "• N Sources" label is shown without the "Vitals" heading the panel is found by.
+    const scope = panel ? panelScope(scan.units) : null;
+    const labelOf = panel ? (t) => parseLabel(t) || colonLabel(t) : parseLabel;
+    const mine = (u) => !scope || inPanel(u, scope);
+    const sig = (panel ? (scope ? "open|" : "closed|") : "") + places.map((p) => `${p.side}:${p.fact}${at(p)}:${p.place}>${p.partner ? p.partner.place : "-"}`).join("|");
+    if (panel && !scope) {
+      const chip = scan.units.find((u) => { const l = parseLabel(u.text); return !!(l && l.tree && visible(u)); });
+      let dump = "";
+      if (chip) {
+        const min = measure(chip).left - PANEL_PAD;
+        const texts = [];
+        for (const u of scan.units) {
+          if (!visible(u) || measure(u).left < min) continue;
+          const r = measure(u);
+          texts.push(`"${u.text.length > 60 ? u.text.slice(0, 57) + "…" : u.text}"@(${Math.round(r.left)},${Math.round(r.top)})`);
+        }
+        dump = [...new Set(texts)].slice(0, 150).join(" · ");
+      }
+      if (sig !== state.sig) {
+        state.sig = sig;
+        state.structure = null;
+        if (!chip) FSSE.log(`${pre}: no side panel open on this tree view`);
+      }
+      if (chip && dump !== state.diag) {
+        state.diag = dump;
+        FSSE.log(`${pre} DIAG: a "• N Sources" label is shown but no "Vitals" heading — the side panel was not recognised; shown texts from that label's column on: ${dump}`);
+      }
+      return places;
+    }
     if (sig !== state.sig) {
       state.sig = sig;
       const pairs = places.filter((p) => p.partner && p.side === "record").length;
-      if (mode === "person") FSSE.log(`${pre}: ${places.length} place(s) on the person page`);
+      if (solo) FSSE.log(`${pre}: ${places.length} place(s) ${panel ? "in" : "on"} the ${WHERE[mode]}`);
       else FSSE.log(`${pre}: ${places.length} place(s) — record ${places.filter((p) => p.side === "record").length}, tree ${places.filter((p) => p.side === "tree").length}, ${pairs} pair(s)`);
       for (const p of places) {
-        if (mode === "person") FSSE.log(`${pre}: ${p.fact}${at(p)} ${shown(p)}${p.date ? ` (${p.date})` : ""}`);
+        if (solo) FSSE.log(`${pre}: ${p.fact}${at(p)} ${shown(p)}${p.date ? ` (${p.date})` : ""}`);
         else if (p.side === "record") {
           const t = p.partner;
           FSSE.log(`${pre}: record ${p.fact}${at(p)} ${shown(p)}${t ? ` ↔ tree ${t.fact}${at(t)} ${shown(t)} [paired by ${p.pairedBy}]` : " (no partner)"}`);
@@ -1567,14 +1687,14 @@
       const captured = new Set(places.map((p) => p.node));
       const missed = [];
       for (const u of scan.units) {
-        if (captured.has(u.node) || (u.under && u.under.noPlace) || !/,/.test(u.text) || /["“”]/.test(u.text) || u.text.length > 80 || isDateText(u.text) || /Sources?/i.test(u.text) || !looksLikePlace(u.text) || !visible(u)) continue;
+        if (captured.has(u.node) || (u.under && u.under.noPlace) || !/,/.test(u.text) || /["“”]/.test(u.text) || u.text.length > 80 || isDateText(u.text) || /Sources?/i.test(u.text) || !looksLikePlace(u.text) || !visible(u) || !mine(u)) continue;
         const r = measure(u);
         missed.push(`"${u.text}"@(${Math.round(r.left)},${Math.round(r.top)})`);
       }
       if (missed.length) FSSE.log(`${pre}: ${missed.length} place-looking text(s) NOT under a known label: ${[...new Set(missed)].slice(0, 12).join(" · ")}`);
     }
     // Structure around the first visible fact label — what the value rule actually sees.
-    const li = scan.units.findIndex((u) => parseLabel(u.text) && visible(u));
+    const li = scan.units.findIndex((u) => labelOf(u.text) && visible(u) && mine(u));
     if (li >= 0) {
       const dump = scan.units.slice(li, li + 8).map((u) => {
         const r = measure(u);
@@ -1587,14 +1707,14 @@
     }
     // The page has rendered its facts (the linker's section headers; on the person page a shown
     // place-fact label) yet nothing was recognised → dump the shown texts once per change.
-    const rendered = mode === "person"
-      ? scan.units.some((u) => { const l = parseLabel(u.text); return !!(l && l.placeFact && visible(u)); })
+    const rendered = solo
+      ? scan.units.some((u) => { const l = labelOf(u.text); return !!(l && l.placeFact && visible(u) && mine(u)); })
       : scan.units.some((u) => RENDERED_RE.test(u.text));
     if (!places.length && rendered) {
       const seen = new Set();
       const texts = [];
       for (const u of scan.units) {
-        if (!visible(u)) continue;
+        if (!visible(u) || !mine(u)) continue;
         const t = u.text.length > 60 ? u.text.slice(0, 57) + "…" : u.text;
         if (seen.has(t)) continue;
         seen.add(t);
@@ -1604,7 +1724,7 @@
       const dump = texts.slice(0, 150).join(" · ");
       if (dump !== state.diag) {
         state.diag = dump;
-        FSSE.log(`${pre} DIAG: the ${mode === "person" ? "person page" : "linker"} has rendered but no fact places were recognised — ${texts.length} shown text(s): ${dump}`);
+        FSSE.log(`${pre} DIAG: the ${WHERE[mode]} has rendered but no fact places were recognised — ${texts.length} shown text(s): ${dump}`);
       }
     }
     return places;
@@ -1622,12 +1742,22 @@
     if (!isPersonPage()) return;
     return run("person");
   }
+  // The tree views (v1.0.34): a "📍 map" after every place in the person SIDE PANEL a click on
+  // a tree card opens — its summary lines and its Vitals rows. Nothing on the tree's own cards;
+  // with the panel closed, any link of ours left on the page is swept. Same switch as the
+  // person page ("pins.person").
+  function tickPanel() {
+    if (!isTreeViewPage()) return;
+    return run("panel");
+  }
 
   FSSE.linker = {
     isLinkerPage, isDateText, parseLabel, looksLikePlace, completePlace, mapsUrl,
     textUnits, scanPlaces, pairPlaces, linkFor, inject, tick, MAPS_SITE, PAIR_PX,
     // v0.2.125 person page (+ v0.2.129 clamped place boxes)
     isPersonPage, tickPerson, run, BESIDE_PX, clipper, unclip,
+    // v1.0.34 the tree view's person side panel
+    isTreeViewPage, tickPanel, panelScope, colonLabel, PANEL_PAD,
     // v0.2.133 the settings switches
     enabledFor, removeAll,
     // v0.2.131 "Same Place" → the record's Event Place

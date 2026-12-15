@@ -611,6 +611,102 @@ check("click on an unresolved pair opens the named tab at once (inside the click
     dp.map((p) => [p.fact, p.place].join("=")).join("|") === "Birth=Cumberland, Allegany, Maryland, United States|Death=United States|Burial=Short Gap, Mineral, West Virginia, United States of America", dp.map((p) => [p.fact, p.place]).join(" · "));
   check("an empty Christening's '+ ADD' button is a chip, not a place; looksLikePlace refuses colons and quotes outright",
     !dp.some((p) => p.fact === "Christening") && !L.looksLikePlace("Last Changed: June 9, 2024", { placeFact: true, afterDate: true }) && !L.looksLikePlace('Norman Monnett, "United States Census, 1940"', { placeFact: true, first: true }) && !L.looksLikePlace("+ ADD", { placeFact: true, first: true }) && L.looksLikePlace("United States", { placeFact: true, afterDate: true }));
+  // ---- v1.0.33: the merge page's "Select all details that support this merge" tick list
+  // (Kevin's Mary Slight MQ6D-XGM merge, 2026-12-14: "Family members" under "Marriage" had a
+  // pin). Positions as in his screenshot, CSS px at 200 %: the labels 39 px apart.
+  const mergeList = mk("div", [
+    mk("div", [
+      leaf("Select all details that support this merge:", 118, 916),
+      leaf("Name", 155, 940), leaf("Birth", 194, 940), leaf("Christening", 233, 940), leaf("Death", 272, 940),
+      leaf("Burial", 310, 940), leaf("Marriage", 349, 940), leaf("Family members", 388, 940),
+      leaf("Reason Statement (Optional)", 443, 916), leaf("I have reviewed this merge.", 649, 940),
+    ]),
+  ]);
+  const mgp = L.scanPlaces(L.textUnits(mergeList).units, "person");
+  check("merge page: the reasons tick list yields no place — 'Family members' is a label, not Marriage's place",
+    mgp.length === 0 && !!L.parseLabel("Family members") && L.parseLabel("Family members").noPlace && !L.looksLikePlace("Family members", { placeFact: true, first: true }), mgp.map((p) => [p.fact, p.place]).join(" · "));
+  // ---- v1.0.34: the tree view's person SIDE PANEL (Kevin's George Foottit M2F2-SJ5 screenshot,
+  // 2026-12-14, /en/tree/pedigree/landscape/MQ6D-XGM): a summary with colon labels ("Birth:"
+  // 1827 beside it, the place on the next line under the label) and a Vitals section in the
+  // person page's shape. Pins inside the panel only — not on the tree's cards, not on a card
+  // lying under the open panel.
+  {
+    const PX = 1504; // the panel's text column
+    const panelBox = { top: 100, left: 1480, width: 520, height: 900 };
+    const mkPanel = (summary) => mk("div", [
+      leaf("George Foottit", 150, PX + 70), leaf("1827 – Deceased • M2F2-SJ5", 175, PX + 70),
+      ...summary,
+      leaf("PERSON", 330, PX), leaf("TREE", 330, PX + 120),
+      leaf("Vitals", 400, PX),
+      mk("div", [
+        leaf("Name • 2 Sources", 440, PX), leaf("George Foottit", 462, PX),
+        leaf("Sex • 1 Source", 500, PX), leaf("Male", 522, PX),
+        leaf("Birth • 3 Sources", 560, PX), leaf("1827", 582, PX), leaf("Spalding, Lincolnshire, England, United Kingdom", 604, PX),
+        leaf("Christening • 0 Sources", 642, PX), leaf("17 August 1827", 664, PX), leaf("Spalding, Lincolnshire, England, United Kingdom", 686, PX),
+        leaf("Death • 0 Sources", 724, PX), leaf("Deceased", 746, PX),
+        leaf("Burial", 784, PX), leaf("+ ADD", 806, PX),
+      ], {}, { top: 430, left: 1480, width: 520, height: 420 }),
+    ], {}, panelBox);
+    const panelEl = mkPanel([
+      leaf("Birth:", 220, PX, "strong"), leaf("1827", 220, PX + 50), leaf("Spalding, Lincolnshire, England, United Kingdom", 244, PX),
+      leaf("Death:", 275, PX, "strong"), leaf("Deceased", 275, PX + 55),
+    ]);
+    const card = mk("div", [leaf("George Foottit", 500, 620), leaf("1827–Deceased • M2F2-SJ5", 522, 620), leaf("Marriage:", 560, 620), leaf("1851", 560, 690), leaf("Spalding, Lincolnshire, England, United Kingdom", 582, 620)], {}, { top: 490, left: 600, width: 320, height: 120 });
+    const under = mk("div", [leaf("Marriage:", 300, 1560), leaf("1822", 300, 1630), leaf("Boston, Lincolnshire, England", 322, 1560)], {}, { top: 290, left: 1540, width: 320, height: 60 }); // a card the open panel covers
+    const treeEl = mk("div", [card, under], {}, { top: 0, left: 0, width: 2000, height: 1200 });
+    const treePage = mk("div", [treeEl, panelEl], {}, { top: 0, left: 0, width: 2000, height: 1200 });
+    check("isTreeViewPage on the tree views, not on a person page / the linker", (() => {
+      const was = globalThis.location.pathname;
+      const yes = ["/en/tree/pedigree/landscape/MQ6D-XGM", "/tree/pedigree/portrait/MQ6D-XGM", "/en/tree/pedigree/fanchart/MQ6D-XGM", "/en/tree/pedigree/descendancy/MQ6D-XGM"].every((p) => (globalThis.location.pathname = p, L.isTreeViewPage()));
+      const no = ["/en/tree/person/details/MQ6D-XGM", "/en/search/linker", "/en/tree/person/merge/MQ6D-XGM/M96Y-NSD"].every((p) => (globalThis.location.pathname = p, !L.isTreeViewPage()));
+      globalThis.location.pathname = was;
+      return yes && no;
+    })());
+    check("colonLabel: the summary's 'Birth:' / 'Birth: 1827' are place-fact labels; other colon texts are not; parseLabel itself still refuses a colon",
+      L.colonLabel("Birth:").colon && L.colonLabel("Birth:").rest === "" && L.colonLabel("Birth: 1827").rest === "1827" && L.colonLabel("Marriage: 1851").fact === "Marriage" &&
+        ["Reason: a duplicate", "Last Changed: June 9, 2024", "Name: George", "Spalding, Lincolnshire", "Birth"].every((t) => L.colonLabel(t) === null) && L.parseLabel("Birth:") === null);
+    const tUnits = L.textUnits(treePage).units;
+    const sc = L.panelScope(tUnits);
+    check("panelScope: the shown 'Vitals' heading gives the left edge, its panel-wide ancestors the panel's element", sc && sc.minLeft === PX - L.PANEL_PAD && sc.root === panelEl);
+    const tp1 = L.scanPlaces(tUnits, "panel");
+    check("panel mode: three places — the summary's Birth and the Vitals' Birth and Christening — every one solo",
+      tp1.map((p) => `${p.fact}@${Math.round(p.top)}`).join("|") === "Birth@244|Birth@604|Christening@686" && tp1.every((p) => p.solo && !p.partner && p.place === "Spalding, Lincolnshire, England, United Kingdom"), tp1.map((p) => [p.fact, p.top, p.place]).join(" · "));
+    check("…with the summary's date read from beside the colon label", tp1[0].date === "1827" && tp1[2].date === "17 August 1827");
+    check("the tree card's 'Marriage:' place and the one on a card under the panel get no pin; 'Deceased', '+ ADD' and the name neither",
+      !tp1.some((p) => p.fact === "Marriage" || /Boston/.test(p.place) || p.top === 582 || p.top === 322));
+    check("the colon labels and the panel scope belong to panel mode alone: person mode on the same DOM reads the two chip rows only",
+      L.scanPlaces(L.textUnits(treePage).units, "person").map((p) => Math.round(p.top)).join("|") === "604|686");
+    // the summary rendered as ONE text per line
+    const oneText = mkPanel([leaf("Birth: 1827", 220, PX), leaf("Spalding, Lincolnshire, England, United Kingdom", 244, PX), leaf("Death: Deceased", 275, PX)]);
+    const ot = L.scanPlaces(L.textUnits(mk("div", [oneText])).units, "panel");
+    check("'Birth: 1827' in one text → the place under it is pinned with the date noted; 'Death: Deceased' yields nothing",
+      ot.length === 3 && Math.round(ot[0].top) === 244 && ot[0].date === "1827" && !ot.some((p) => p.fact === "Death"), ot.map((p) => [p.fact, p.top, p.place]).join(" · "));
+    const inline = mkPanel([leaf("Birth: 1827 Spalding, Lincolnshire, England", 220, PX), leaf("Death: Deceased", 250, PX)]);
+    const il = L.scanPlaces(L.textUnits(mk("div", [inline])).units, "panel");
+    check("'Birth: 1827 Spalding, …' all in one text → that text carries the pin, the place read after the date",
+      il.length === 3 && il[0].place === "Spalding, Lincolnshire, England" && il[0].date === "1827" && il[0].node.textContent === "Birth: 1827 Spalding, Lincolnshire, England");
+    check("no panel open (no shown 'Vitals' heading) → no places at all", L.scanPlaces(L.textUnits(treeEl).units, "panel").length === 0 && L.panelScope(L.textUnits(treeEl).units) === null);
+    // the tick: only on a tree view; links land after the panel's three places and nowhere else
+    globalThis.location.pathname = "/en/tree/pedigree/landscape/MQ6D-XGM";
+    globalThis.document.childNodes = [treePage];
+    const tk = L.tickPanel();
+    const tLinks = L.textUnits(treePage).links;
+    check("tickPanel() on a tree view: three '📍 map' single links, all inside the panel, none in the tree",
+      Array.isArray(tk) && tk.length === 3 && tLinks.length === 3 && tLinks.every((l) => l.textContent === "📍 map" && l.getAttribute("data-fsse-map") === "single") && L.textUnits(treeEl).links.length === 0 && L.textUnits(panelEl).links.length === 3);
+    check("a second tick re-uses the links", L.tickPanel().length === 3 && L.textUnits(treePage).links.length === 3 && L.textUnits(treePage).links.every((l, i) => l === tLinks[i]));
+    check("tickPerson / tick do nothing on a tree view; tickPanel nothing on a person page",
+      L.tickPerson() === undefined && L.tick() === undefined && (globalThis.location.pathname = "/en/tree/person/details/MQ6D-XGM", L.tickPanel() === undefined));
+    globalThis.location.pathname = "/en/tree/pedigree/landscape/MQ6D-XGM";
+    FSSE.settings = { loaded: true, get: (k) => k !== "pins.person" };
+    check("settings: the person-page switch governs the panel — off → no places, the links removed", L.enabledFor("panel") === false && L.tickPanel().length === 0 && L.textUnits(treePage).links.length === 0);
+    delete FSSE.settings;
+    check("…back on → the three links return", L.tickPanel().length === 3 && L.textUnits(treePage).links.length === 3);
+    // the panel closes: a link of ours left anywhere on the page is swept
+    card.appendChild(mk("a", ["📍 map"], { "data-fsse-map": "single" }, box(582, 940)));
+    panelEl.remove();
+    check("panel closed → the tick returns no places and sweeps a stray link", L.textUnits(treePage).links.length === 1 && L.tickPanel().length === 0 && L.textUnits(treePage).links.length === 0);
+    globalThis.location.pathname = "/en/search/record/results";
+  }
   // ---- v0.2.127: Custom Events name themselves on their first line (Kevin's second Norman
   // Monnett screenshot, 2026-10-28 — "Social Program Application" and "Military Draft
   // Registration" had taken the pins; the draft registration's real place had none). Shapes

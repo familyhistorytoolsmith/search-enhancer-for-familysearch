@@ -19,14 +19,15 @@ Facts behind the choices (read off Google's dashboard docs 2026-10-30) are in CL
 
 Upload the newest `search-enhancer-for-familysearch-v<version>.zip`, built by `build-store-zip.ps1` at the
 repo root (manifest.json at the zip root; the script checks that) — the same file a GitHub Release
-carries. Newest: `search-enhancer-for-familysearch-v1.0.7.zip` (2026-11-21 — the settings page's title
-and a Help link open the help page; it also carries 1.0.6: the FamilySearch Center menus open below
-their row, and the "Simulate a FamilySearch Center" switch under Advanced). The store holds this
-build since 2026-11-21. The dashboard reads the title, summary, version and icons from the manifest
-inside.
+carries. Newest: `search-enhancer-for-familysearch-v1.0.30.zip` (built 2026-11-28, SHA-256
+`653286F0803D2B3BC0BE261164CB7411BE6F263DDBB549F76C2FF70F1A525C5E` — "Extend reservations" on the
+Temple reservations list, on by default; a demo and a rehearse-only switch under Advanced; the
+Advanced group collapsed; shorter settings texts). Submitted for review 2026-11-28 and LIVE: the
+copy installed from the store reads 1.0.30 (seen 2026-12-07; the publication day was not noted).
+The dashboard reads the title, summary, version and icons from the manifest inside.
 
-**Next upload (1.0.30 or later — the first build with "Extend reservations", on by default):** three
-texts below changed on 2026-11-28 and must be pasted into the dashboard with that upload — the
+**The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
+texts below changed on 2026-11-28 and were to be pasted into the dashboard with that upload — the
 **Description** (one new bullet under RESEARCH AIDS), the **Single purpose description** and the
 **Host permission justification**. The privacy policy and the help page were updated the same day.
 The Data usage answer stays "Website content" only. Before building the zip, check that
@@ -221,5 +222,7 @@ Unlisted = not in the store's search; anyone with the link can install.
   cannot be removed).
 - First store update: 1.0.7, uploaded and published 2026-11-21 (it includes 1.0.6, which was never
   uploaded by itself); the listing text and the privacy answers were left as they were.
+- Second store update: 1.0.30, submitted 2026-11-28, live by 2026-12-07 (the installed store copy
+  shows that version) — the first store build with "Extend reservations".
 - Every update is re-reviewed: bump the version, run `build-store-zip.ps1`, Package tab → upload → submit.
   Bundle fixes rather than shipping each patch.

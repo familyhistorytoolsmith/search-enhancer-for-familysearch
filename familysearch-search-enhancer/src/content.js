@@ -308,6 +308,15 @@
         console.warn("[FSSE] person-page map pins tick failed", err);
       }
     }
+    // v1.0.34: on a tree view (/tree/pedigree/…) the same pins inside the person SIDE PANEL a
+    // click on a tree card opens — never on the cards themselves (`[FSSE] panel:` lines).
+    if (FSSE.linker && FSSE.linker.isTreeViewPage && FSSE.linker.isTreeViewPage()) {
+      try {
+        FSSE.linker.tickPanel();
+      } catch (err) {
+        console.warn("[FSSE] tree-view side-panel map pins tick failed", err);
+      }
+    }
     // v0.2.90: on a person page put the numeric Quality Score (+ thresholds + the actions
     // that would raise it) in a tooltip on the Low/Medium/High badge (dqs.js; the number
     // comes from the page's own scores response via dqs-listen.js — no request of ours).

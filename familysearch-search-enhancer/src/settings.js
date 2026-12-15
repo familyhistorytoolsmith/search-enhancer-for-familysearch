@@ -94,7 +94,7 @@
     { key: "site.mh-library", group: "center", label: "MyHeritage Library Edition", hint: "All-records searches per country and censuses on myheritagelibraryedition.com (records only, no family trees).", default: true },
     { key: "host.ancestry", group: "hosts", label: "Ancestry", hint: "Every Ancestry link this extension builds uses this site (the Ancestry Institution menu always uses ancestryinstitution.com).", type: "select", default: "ancestry.com", choices: ANCESTRY_HOSTS },
     { key: "host.findmypast", group: "hosts", label: "FindMyPast", hint: "Every Findmypast link this extension builds — the Newspapers menu's Findmypast entries too — uses this site.", type: "select", default: "findmypast.com", choices: FINDMYPAST_HOSTS },
-    { key: "pins.person", group: "pins", label: "Person page", hint: "Details, Family Members and Other Information places.", default: true },
+    { key: "pins.person", group: "pins", label: "Person page", hint: "Details, Family Members and Other Information places; also the side panel of a tree view.", default: true },
     { key: "pins.sources", group: "pins", label: "Sources tab", hint: "The place fields of an expanded record's indexed information.", default: true },
     { key: "pins.linker", group: "pins", label: "Source Linker", hint: "\"📍 compare\" between the record's and the tree's places, \"📍 map\" for the rest.", default: true },
     { key: "dqs.tooltip", group: "dqs", label: "Quality Score tooltip", hint: "Hovering the Low / Medium / High badge shows the number behind the word, the thresholds and the steps that would reach High (read from the page's own data).", default: true },

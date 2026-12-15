@@ -1953,6 +1953,51 @@
     addPlace(p.burialPlace);
     return { keys, wales };
   };
+  // The British Newspaper Archive itself (v1.0.31; dates v1.0.32). Grammar = Kevin's own
+  // searches of 2026-12-07: `/search-newspapers/results?keywords=easingwold&names=johnathan%20
+  // bellwood&startdate=1802-01-01&enddate=1835-01-01&exactdate=true&sid=107` — the name as free
+  // text plus a keyword, which is where a TOWN earns its keep (a name alone returns hits from
+  // every county), and the date range as full dates. `exactdate=true` and `sid=107` are copied
+  // from his URL as they are (his first URL, the `/advanced` form page without dates, carried
+  // sid=750 — so sid seems to name the page a search came from, not the search). The site
+  // answers a probe with a security check, so nothing here was read off its form.
+  const BNA_SEARCH = "https://www.britishnewspaperarchive.com/search-newspapers/results";
+  const BNA_SID = "107";
+  const BNA_REGIONS = ["enw", "scotland", "ireland"];
+  const BNA_TOWN_MAX = 3;
+  const BNA_NATION_RE = /^(united kingdom|great britain|uk|england|wales|scotland|ireland|northern ireland|eire|republic of ireland)$/i;
+  // A first component that is a church, a street or a venue, not a town ("St. Helen Walls,
+  // York, Yorkshire, England" → York).
+  const BNA_NOT_TOWN_RE = /^(st\.?|saint|holy|all saints|christ)\b|\b(church|chapel|cathedral|cemetery|crematorium|churchyard|workhouse|hospital|infirmary|street|road|lane)\b|\d/i;
+  // The town of a British or Irish event place, or null (another country; a bare county or
+  // nation, which is no use as a keyword).
+  const bnaTown = (place) => {
+    const c = classify(place);
+    if (!c || !c.region || !BNA_REGIONS.includes(c.region.key)) return null;
+    const cleaned = FSSE.placeForSearch ? FSSE.placeForSearch(place) : String(place || "");
+    const parts = cleaned.split(",").map((x) => x.trim()).filter(Boolean);
+    while (parts.length && BNA_NATION_RE.test(parts[parts.length - 1])) parts.pop();
+    if (parts.length < 2) return null;
+    return parts.length >= 3 && BNA_NOT_TOWN_RE.test(parts[0]) ? parts[1] : parts[0];
+  };
+  // The person's distinct towns, the likeliest to be printed beside the name first: death,
+  // marriages, residences and other dated facts, birth, christening, burial.
+  const bnaTowns = (p) => {
+    const out = [];
+    const add = (place, what, year) => {
+      const town = bnaTown(place);
+      if (!town || out.some((x) => x.town.toLowerCase() === town.toLowerCase())) return;
+      out.push({ town, what, year: num(year) });
+    };
+    add(p.deathPlace, "death place", deathYearOf(p));
+    for (const s of spousesOf(p)) add(s.marriagePlace, "marriage place", s.year);
+    for (const f of p.facts || []) add(f.place, `${String(f.kind || "event").toLowerCase()} place`, f.year);
+    add(p.birthPlace, "birthplace", birthYearOf(p));
+    add(p.christeningPlace, "christening place", p.christeningYear);
+    add(p.burialPlace, "burial place", p.burialYear);
+    return out;
+  };
+  FSSE.bnaTowns = bnaTowns; // exposed for tests
   function newspaperOptions(p) {
     const out = [];
     const first = String(p.given || "").trim().split(/\s+/)[0];
@@ -2050,8 +2095,33 @@
         url += "&keywordsplace_proximity=5";
         if (country) url += `&sourcecountry=${country}`;
         add("UK & Ireland", "Findmypast newspapers", n, url,
-          `Findmypast's British & Irish newspapers (the British Newspaper Archive index — your FMP login works): ${first} (+ name variants) + ${n.surname}, born ${by != null ? by + " ±2" : "?"}${dy != null ? `, died ${dy} ±2` : ""}.` +
+          `Findmypast's British & Irish newspapers (the British Newspaper Archive index — a Findmypast subscription opens many of its pages, not all): ${first} (+ name variants) + ${n.surname}, born ${by != null ? by + " ±2" : "?"}${dy != null ? `, died ${dy} ±2` : ""}.` +
             (country ? ` Restricted to ${country[0].toUpperCase()}${country.slice(1)} papers.` : " Covers English, Welsh, Scottish and Irish papers."));
+      });
+      // The British Newspaper Archive directly: per name, one entry per town (at most
+      // BNA_TOWN_MAX) — the town as the keyword. A married name leaves out the towns of events
+      // dated before that marriage (unless nothing else is left). No town → the name alone.
+      const towns = bnaTowns(p);
+      perName((n) => {
+        const married = n.surname !== p.surname;
+        let mine = married ? towns.filter((t) => t.year == null || n.from == null || t.year >= n.from) : towns;
+        if (!mine.length) mine = towns;
+        const name = phrase(n.surname);
+        const dated = n.from != null && n.to != null;
+        const bna = (t) => {
+          const url = `${BNA_SEARCH}?${t ? `keywords=${encodeURIComponent(t.town.toLowerCase())}&` : ""}names=${encodeURIComponent(name.toLowerCase())}` +
+            (dated ? `&startdate=${n.from}-01-01&enddate=${n.to}-12-31&exactdate=true` : "") + `&sid=${BNA_SID}`;
+          out.push({
+            group: "UK & Ireland",
+            label: `British Newspaper Archive — "${name}"${t ? ` + ${t.town}` : ""}${winText(n)}`,
+            url,
+            tooltip: `British Newspaper Archive (its own subscription): the name ${name}` +
+              (t ? ` with the keyword ${t.town} (the ${t.what})` : ", no keyword (no British or Irish town on the page)") +
+              (dated ? `, papers dated ${n.from}–${n.to}.` : ". No dates are sent (no birth or death year on the page)."),
+          });
+        };
+        if (!mine.length) bna(null);
+        else mine.slice(0, BNA_TOWN_MAX).forEach(bna);
       });
     }
 
@@ -2871,7 +2941,7 @@
       describe(p) {
         const opts = newspaperOptions(p);
         const groups = [...new Set(opts.map((o) => o.group))];
-        return `Newspapers — click to list ${opts.length} pre-filled newspaper search${opts.length === 1 ? "" : "es"} for ${p.fullName || "this person"} (${groups.join(", ")}). Exact-phrase name searches with the life span as the date window; a married woman is searched under her maiden and married names.`;
+        return `Newspapers — click to list ${opts.length} pre-filled newspaper search${opts.length === 1 ? "" : "es"} for ${p.fullName || "this person"} (${groups.join(", ")}). Exact-phrase name searches with the life span as the date window (the British Newspaper Archive gets the name plus a town); a married woman is searched under her maiden and married names.`;
       },
       options: newspaperOptions,
     },
