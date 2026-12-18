@@ -34,7 +34,7 @@ const ellen = {
 let o = opts(ellen);
 console.log("Ellen:", o.map((x) => x.label).join(" | "));
 check("groups = Worldwide + United States", [...new Set(o.map((x) => x.group))].join("|") === "Worldwide|United States", [...new Set(o.map((x) => x.group))].join("|"));
-check("3 names × 4 sites = 12 entries", o.length === 12, String(o.length));
+check("3 names × 5 sites = 15 entries", o.length === 15, String(o.length));
 const npMaiden = o.find((x) => /Newspapers\.com — "Ellen Hurley"/.test(x.label));
 check("Newspapers.com maiden: quoted phrase + dr_year 1864-1932",
   !!npMaiden && npMaiden.url === `https://www.newspapers.com/search?query=${encodeURIComponent('"Ellen Hurley"')}&dr_year=1864-1932`, npMaiden && npMaiden.url);
@@ -162,5 +162,75 @@ b = bnaOf({ ...doris, facts: [
   { kind: "Residence", year: "1911", place: "Bath, Somerset, England", text: "" },
   { kind: "Residence", year: "1921", place: "Gloucester, Gloucestershire, England", text: "" }] });
 check("BNA: at most three towns per name", b.filter((x) => /Hiscocks/.test(x.label)).length === 3 && !b.some((x) => /Fishponds/.test(x.label)), b.map((x) => x.label).join(" | "));
+
+// 10. v1.0.38–39 — NewspaperArchive: Kevin's grammar (psi + pci + date_mode / date_start /
+// date_end + pf + pl with its trailing slash), one entry per name; the ids are the site's own
+// (its Advanced Search form's Country and State lists, copied by Kevin 2026-12-18).
+const npaOf = (p) => opts(p).filter((x) => /^NewspaperArchive/.test(x.label));
+const at = (birthPlace, deathPlace, more) => npaOf({ ...charles, birthPlace, deathPlace, ...(more || {}) })[0];
+// His own search: Frederick William Garber, 1890–1934, Philadelphia.
+const fred = {
+  id: "KPHT-ZKX", given: "Frederick William", surname: "Garber", sex: "Male", living: false, fullName: "Frederick William Garber",
+  birthYear: "1890", birthPlace: "Philadelphia, Pennsylvania, United States", deathYear: "1932", deathPlace: "Philadelphia, Pennsylvania, United States",
+  spouseSurnames: [], marriedSurnames: [], spouses: [],
+};
+let a = npaOf(fred);
+check("NewspaperArchive: Kevin's URL without the city id, the first given name only",
+  a.length === 1 && a[0].url === "https://newspaperarchive.com/tags/?psi=77&pci=7&date_mode=range&date_start=1890&date_end=1934&pf=frederick&pl=garber/", a[0] && a[0].url);
+check("NewspaperArchive: in the Worldwide group after OldNews, labelled like the other entries, the tooltip names the state",
+  a[0].group === "Worldwide" && a[0].label === 'NewspaperArchive — "Frederick Garber" 1890–1934' &&
+  opts(fred).findIndex((x) => /^NewspaperArchive/.test(x.label)) === opts(fred).findIndex((x) => /^OldNews/.test(x.label)) + 1 &&
+  /first name Frederick \+ last name Garber, papers dated 1890–1934\. Restricted to papers from Pennsylvania, United States \(/.test(a[0].tooltip), a[0].tooltip);
+a = npaOf(ellen);
+check("NewspaperArchive: one entry per name, a married name dated from its marriage; two states (Massachusetts, New York) → the country alone",
+  a.length === 3 && /\/tags\/\?pci=7&date_mode=range&date_start=1889&date_end=1932&pf=ellen&pl=bunker\/$/.test(a[2].url) &&
+  a.every((x) => !/psi=/.test(x.url)) && /Restricted to papers from the United States \(/.test(a[0].tooltip), a.map((x) => x.url).join(" | "));
+check("NewspaperArchive: England → the United Kingdom's id; England + Scotland the same",
+  /\?pci=6&date_mode=range&date_start=1805&date_end=1881&pf=charles&pl=bellwood\/$/.test(npaOf(charles)[0].url) &&
+  /\?pci=6&/.test(at("Hamilton, Lanark, Scotland", charles.deathPlace).url), npaOf(charles)[0].url);
+check("NewspaperArchive: two countries (Ireland + Australia) → no place, and the tooltip says all countries",
+  /\/tags\/\?date_mode=range&date_start=1842&date_end=1924&pf=edward&pl=cummings\/$/.test(npaOf(edward)[0].url) && /All countries\.$/.test(npaOf(edward)[0].tooltip), npaOf(edward)[0].url);
+check("NewspaperArchive: Ireland 3, Northern Ireland 35, New Zealand 26; Australia 41 with its state (Western Australia 221, Victoria 206, New South Wales 205), two Australian states → Australia alone",
+  /\?pci=3&/.test(at("Clonleigh, Donegal, Ireland", "Dublin, Ireland").url) &&
+  /\?pci=35&/.test(at("Belfast, Antrim, Northern Ireland, United Kingdom", "Belfast, Antrim, Northern Ireland, United Kingdom").url) &&
+  /\?psi=221&pci=41&/.test(at("Perth, Western Australia, Australia", "Perth, Western Australia, Australia").url) &&
+  /\/tags\/\?pci=41&/.test(at("Cobden, Victoria, Australia", "Perth, Western Australia, Australia").url) &&
+  /\?psi=206&pci=41&/.test(at("Cobden, Victoria, Australia", "Melbourne, Victoria, Australia").url) &&
+  /\?psi=205&pci=41&/.test(at("Sydney, New South Wales, Australia", "Sydney, New South Wales, Australia").url) &&
+  /\?pci=26&/.test(at("Dunedin, Otago, New Zealand", "Auckland, New Zealand").url),
+  at("Belfast, Antrim, Northern Ireland, United Kingdom", "Belfast, Antrim, Northern Ireland, United Kingdom").url);
+check("NewspaperArchive: Northern Ireland + England are two countries on this site → no place",
+  !/pci=/.test(at("Belfast, Antrim, Northern Ireland, United Kingdom", "York, Yorkshire, England").url));
+check("NewspaperArchive: Canadian provinces (Alberta 4, Ontario 128, Québec 225, Newfoundland and Labrador 171); a territory the site does not list, or two provinces → Canada alone",
+  /\?psi=4&pci=2&/.test(at("Calgary, Alberta, Canada", "Red Deer, Alberta, Canada").url) &&
+  /\?psi=128&pci=2&/.test(at("Toronto, York, Ontario, Canada", "Kingston, Frontenac, Ontario, Canada").url) &&
+  /\?psi=225&pci=2&/.test(at("Montréal, Québec, Canada", "Quebec, Quebec, Canada").url) &&
+  /\?psi=171&pci=2&/.test(at("St. John's, Newfoundland and Labrador, Canada", "St. John's, Newfoundland, Canada").url) &&
+  /\/tags\/\?pci=2&/.test(at("Dawson, Yukon, Canada", "Dawson, Yukon, Canada").url) &&
+  /\/tags\/\?pci=2&/.test(at("Kingston, Frontenac, Ontario, Canada", "New Westminster, British Columbia, Canada").url), at("Toronto, York, Ontario, Canada", "Kingston, Frontenac, Ontario, Canada").url);
+check("NewspaperArchive: a country outside the classified regions, by the name the place ends with (Germany 25); Germany + United States → no place",
+  /\/tags\/\?pci=25&/.test(at("Bremen, Germany", "Hamburg, Germany").url) && !/pci=|psi=/.test(at("Bremen, Germany", fred.deathPlace).url), at("Bremen, Germany", "Hamburg, Germany").url);
+check("NewspaperArchive: a place that names no known country is left out of the count",
+  /\?pci=6&/.test(at("Bombay, India", charles.deathPlace).url) && !/pci=/.test(at("Bombay, India", "").url), at("Bombay, India", charles.deathPlace).url);
+// The state: the last component that is one; every place must agree.
+const scope = (birthPlace, deathPlace, more) => { const s = FSSE.npaScope({ birthPlace, deathPlace, ...(more || {}) }); return `${s.country}/${s.state}`; };
+check("NewspaperArchive scope: a county or town named like a state is not the state; Washington DC in its three spellings; a bare country leaves the state open",
+  scope("Washington, Washington, Pennsylvania, United States", "Pittsburgh, Allegheny, Pennsylvania, United States") === "7/77" &&
+  scope("Washington, District of Columbia, United States", "Washington, D.C., United States") === "7/23" &&
+  scope("Seattle, King, Washington, United States", "Washington, United States") === "7/101" &&
+  scope("New York, New York, United States", "Brooklyn, Kings, New York, United States") === "7/67" &&
+  scope("Pennsylvania, United States", "United States") === "7/null" &&
+  scope("Atlanta, Fulton, Georgia, United States", "Savannah, Chatham, Georgia, United States") === "7/29" &&
+  scope("", "") === "null/null",
+  [scope("Washington, District of Columbia, United States", "Washington, D.C., United States"), scope("Pennsylvania, United States", "United States")].join(" · "));
+check("NewspaperArchive scope: a marriage or a residence in another state widens the search to the country",
+  scope(fred.birthPlace, fred.deathPlace, { spouses: [{ marriagePlace: "Camden, Camden, New Jersey, United States" }] }) === "7/null" &&
+  scope(fred.birthPlace, fred.deathPlace, { facts: [{ kind: "Residence", year: "1920", place: "Philadelphia, Pennsylvania, United States" }] }) === "7/77");
+a = npaOf({ ...charles, birthYear: null, deathYear: null });
+check("NewspaperArchive: no birth or death year → no date parameters, and the tooltip says so",
+  a[0].url === "https://newspaperarchive.com/tags/?pci=6&pf=charles&pl=bellwood/" && /No dates are sent/.test(a[0].tooltip), a[0].url);
+a = npaOf({ ...fred, given: "Mary Ann", surname: "Van Dyke", birthPlace: "", deathPlace: "" });
+check("NewspaperArchive: a two-word surname is hyphenated in lower case; no place on the page → no place sent",
+  /\/tags\/\?date_mode=range&date_start=1890&date_end=1934&pf=mary&pl=van-dyke\/$/.test(a[0].url), a[0].url);
 
 process.exit(fails ? 1 : 0);

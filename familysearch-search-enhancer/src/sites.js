@@ -1956,6 +1956,99 @@
     addPlace(p.burialPlace);
     return { keys, wales };
   };
+  // NewspaperArchive (v1.0.38). Grammar = Kevin's own search of 2026-12-17 (Frederick William
+  // Garber, 1890–1934, Philadelphia): `/tags/?pc=22734&psi=77&pci=7&date_mode=range&date_start=
+  // 1890&date_end=1934&pf=frederick-william&pl=garber/` — pf / pl = first and last name in lower
+  // case with hyphens for spaces, the year range, and the place as three ids: pci country, psi
+  // state, pc city. The trailing slash is copied from his URL as it is. The site answers a probe
+  // with a 403, so nothing was fetched from it. THE IDS are the site's own: Kevin copied the
+  // Country and State lists out of its Advanced Search form (newspaperarchive.com/search/, the
+  // selects Location.CountryID / Location.StateID) on 2026-12-18 — 49 countries, and the State
+  // list with the United States (53 states and territories), Canada (10 provinces) and Australia
+  // (8 states and territories) chosen. They are also Storied's ids (Storied owns
+  // NewspaperArchive): the 7 / 77 / 4 / 13 he read off its newspaper search on 2026-09-17 are
+  // this site's United States, Pennsylvania, Alberta and British Columbia. The United Kingdom's
+  // State list (read the same day) is NOT used on purpose: 17 entries that mix six counties
+  // (Gloucestershire 30, Hampshire 172, Lancashire 44, Middlesex 54, Midlothian 55,
+  // Staffordshire 89), regions (East Midlands 203, South West England 204, West Yorkshire 201,
+  // North Humberside 202, Ulster 163) and electoral divisions — London's papers sit under
+  // Middlesex, so a county restriction would hide most of what the site holds for Britain.
+  // Ireland's list was not read. City ids (the form loads them per state) are not used. The form offers
+  // "Search All" for the state and the city, so a country alone and a country + state are
+  // searches of its own; UNVERIFIED until he clicks: that leaving psi / pc out means "all".
+  const NPA_SEARCH = "https://newspaperarchive.com/tags/";
+  const NPA_COUNTRIES = [
+    [7, "United States"], [28, "Algeria"], [1, "Argentina"], [41, "Australia"], [59, "Austria"], [43, "Azerbaijan"],
+    [50, "Bahamas"], [37, "Belgium"], [39, "Brazil"], [2, "Canada"], [31, "China"], [64, "Croatia"], [63, "Czechia"],
+    [12, "Denmark"], [36, "Egypt"], [72, "Finland"], [30, "France"], [25, "Germany"], [70, "Greenland"], [69, "Iceland"],
+    [60, "Indonesia"], [3, "Ireland"], [34, "Italy"], [4, "Jamaica"], [24, "Japan"], [44, "Kazakhstan"], [74, "Kuwait"],
+    [45, "Kyrgyzstan"], [52, "Latvia"], [5, "Mexico"], [75, "Montenegro"], [54, "Netherlands"], [26, "New Zealand"],
+    [35, "Northern Ireland"], [55, "Norway"], [76, "Poland"], [61, "Portugal"], [68, "Romania"], [65, "Serbia"],
+    [77, "Slovenia"], [18, "South Africa"], [58, "Spain"], [67, "Suriname"], [46, "Tajikistan"], [29, "Tunisia"],
+    [47, "Turkmenistan"], [73, "Ukraine"], [6, "United Kingdom"], [48, "Uzbekistan"],
+  ];
+  // The regions fs-collections.js classifies, then every country by the name a place ends with.
+  const NPA_REGION = { us: 7, canada: 2, enw: 6, scotland: 6, ireland: 3, au: 41, nz: 26 };
+  const NPA_BY_NAME = Object.assign(
+    Object.fromEntries(NPA_COUNTRIES.map(([id, name]) => [name.toLowerCase(), id])),
+    { "united states of america": 7, usa: 7, england: 6, scotland: 6, wales: 6, "great britain": 6, "czech republic": 63, "the netherlands": 54, "the bahamas": 50 });
+  const NPA_STATES = {
+    7: {
+      alabama: 2, alaska: 3, arizona: 6, arkansas: 7, california: 14, colorado: 20, connecticut: 21, delaware: 22,
+      florida: 28, georgia: 29, hawaii: 34, idaho: 36, illinois: 37, indiana: 38, iowa: 39, kansas: 41, kentucky: 42,
+      louisiana: 45, maine: 46, maryland: 49, massachusetts: 50, michigan: 52, minnesota: 56, mississippi: 57,
+      missouri: 58, montana: 59, nebraska: 62, nevada: 63, "new hampshire": 64, "new jersey": 65, "new mexico": 66,
+      "new york": 67, "north carolina": 68, "north dakota": 69, ohio: 73, oklahoma: 74, oregon: 75, pennsylvania: 77,
+      "puerto rico": 79, "rhode island": 82, "south carolina": 87, "south dakota": 88, tennessee: 93, texas: 94,
+      utah: 96, vermont: 98, "virgin islands": 99, virginia: 100, washington: 101, "west virginia": 102,
+      wisconsin: 103, wyoming: 104, "district of columbia": 23, "washington dc": 23, dc: 23,
+    },
+    // Canada: the form's State list with Canada chosen (Kevin, 2026-12-18; it confirms the two
+    // ids he had read off Storied). The territories are not on the site's list.
+    2: {
+      alberta: 4, "british columbia": 13, manitoba: 47, "new brunswick": 213, newfoundland: 171,
+      "newfoundland and labrador": 171, "nova scotia": 212, ontario: 128, "prince edward island": 237,
+      quebec: 225, "québec": 225, saskatchewan: 175,
+    },
+    // Australia: the form's State list with Australia chosen (Kevin, 2026-12-18).
+    41: {
+      "australian capital territory": 173, "new south wales": 205, "northern territory": 222, queensland: 218,
+      "south australia": 219, tasmania: 220, victoria: 206, "western australia": 221,
+    },
+  };
+  const npaSlug = (s) => encodeURIComponent(String(s || "").trim().toLowerCase().replace(/\s+/g, "-"));
+  const npaCountryName = (id) => {
+    const name = (NPA_COUNTRIES.find((c) => c[0] === id) || [])[1] || "";
+    return (/^(United|Netherlands|Bahamas)/.test(name) ? "the " : "") + name;
+  };
+  // One place → { country, state, stateName }: the site's ids, null where the place names none.
+  // The state is the LAST component that is one ("Washington, Pennsylvania, United States" is
+  // Pennsylvania).
+  const npaPlace = (place) => {
+    const text = String(place || "");
+    const parts = text.split(",").map((x) => x.trim()).filter(Boolean);
+    if (!parts.length) return { country: null, state: null };
+    const c = classify(text);
+    let country = c && c.region ? NPA_REGION[c.region.key] || null : null;
+    if (/\bnorthern\s+ireland\b/i.test(text)) country = 35;
+    if (country == null) country = NPA_BY_NAME[parts[parts.length - 1].toLowerCase()] || null;
+    const states = NPA_STATES[country];
+    for (let i = parts.length - 1; states && i >= 0; i--) {
+      const id = states[parts[i].toLowerCase().replace(/[.-]/g, " ").replace(/\s+/g, " ").trim()] || states[parts[i].toLowerCase().replace(/[.\s-]/g, "")];
+      if (id) return { country, state: id, stateName: parts[i] };
+    }
+    return { country, state: null };
+  };
+  // Where to search: the country when every event place that names one names the same one, and
+  // the state when every one of those places names the same state. Anything else stays wide.
+  const npaScope = (p) => {
+    const seen = [p.birthPlace, p.christeningPlace, ...(p.spouses || []).map((s) => s.marriagePlace),
+      ...(p.facts || []).map((f) => f.place), p.deathPlace, p.burialPlace].map(npaPlace).filter((x) => x.country != null);
+    if (!seen.length || seen.some((x) => x.country !== seen[0].country)) return { country: null, state: null };
+    const one = seen.every((x) => x.state != null && x.state === seen[0].state);
+    return { country: seen[0].country, state: one ? seen[0].state : null, stateName: one ? seen[0].stateName : null };
+  };
+  FSSE.npaScope = npaScope; // exposed for tests
   // The British Newspaper Archive itself (v1.0.31; dates v1.0.32). Grammar = Kevin's own
   // searches of 2026-12-07: `/search-newspapers/results?keywords=easingwold&names=johnathan%20
   // bellwood&startdate=1802-01-01&enddate=1835-01-01&exactdate=true&sid=107` — the name as free
@@ -2056,6 +2149,22 @@
       url += `&q=${encodeURIComponent(`"${phrase(n.surname)}"`)}`;
       add("Worldwide", "OldNews", n, url,
         `OldNews.com (MyHeritage): exact phrase "${phrase(n.surname)}"${winText(n)}.`);
+    });
+    // NewspaperArchive: the first name and the surname in their own boxes, the life span as the
+    // year range, and the place as narrow as the person's events agree on: the state when they
+    // are all in one state, else the country when they are all in one country, else everywhere.
+    const npaIn = npaScope(p);
+    const npaWhere = npaIn.state != null ? `${npaIn.stateName}, ${npaCountryName(npaIn.country).replace(/^the /, "")}`
+      : npaIn.country != null ? npaCountryName(npaIn.country) : null;
+    perName((n) => {
+      const dated = n.from != null && n.to != null;
+      const url = `${NPA_SEARCH}?${npaIn.state != null ? `psi=${npaIn.state}&` : ""}${npaIn.country != null ? `pci=${npaIn.country}&` : ""}` +
+        (dated ? `date_mode=range&date_start=${n.from}&date_end=${n.to}&` : "") +
+        `pf=${npaSlug(first)}&pl=${npaSlug(n.surname)}/`;
+      add("Worldwide", "NewspaperArchive", n, url,
+        `NewspaperArchive (a subscription site; free to members of The Church of Jesus Christ of Latter-day Saints): first name ${first} + last name ${n.surname}` +
+          (dated ? `, papers dated ${n.from}–${n.to}.` : ". No dates are sent (no birth or death year on the page).") +
+          (npaWhere ? ` Restricted to papers from ${npaWhere} (every place on the page is there); widen or narrow it on the site.` : " All countries."));
     });
 
     // UNITED STATES --------------------------------------------------------------
@@ -2930,7 +3039,7 @@
       options: spOptions,
     },
     {
-      // Newspapers (v0.2.55): pure-URL searches of Newspapers.com + OldNews (worldwide),
+      // Newspapers (v0.2.55): pure-URL searches of Newspapers.com + OldNews + NewspaperArchive (worldwide; the last since v1.0.38),
       // GenealogyBank + Chronicling America (US), Findmypast's British & Irish newspapers
       // (UK & Ireland), Trove (AU), Papers Past (NZ) — grouped by region, gated on the
       // countries the person's events touch; a married woman gets maiden + married-name
