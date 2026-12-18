@@ -26,6 +26,9 @@
 //                  places gates itself on that row: `applies: (p) => nativeRowOf(p, id)` (v1.0.4:
 //                  "Ancestry Institution" / "MyHeritage Library Edition", the two rows a
 //                  FamilySearch Center's network adds).
+//   - mark:        OPTIONAL (v1.0.35) — true shows the extension's own icon after the label and
+//                  ends the tooltip with FSSE.MARK_TIP, so a user can tell the row was added by
+//                  the extension (the four Temple rows; the setting `temple.mark` turns it off)
 //   - tooltip:     OPTIONAL static hover text (defaults to label)
 //   - describe(p): OPTIONAL dynamic hover text, refreshed as the person's vitals load (a
 //                  `section: "temple"` row is described without a person — its text may follow
@@ -3113,6 +3116,7 @@
     {
       id: "temple-opportunities",
       section: "temple",
+      mark: true, // v1.0.35 — the extension's icon after the label (FSSE.syncMark)
       sameTab: true, // v0.2.65 — behave like the native Ordinances Ready link
       label: "Temple Opportunities",
       anchorLabel: "Ordinances Ready",
@@ -3123,6 +3127,7 @@
     {
       id: "family-ordinance-opportunities",
       section: "temple",
+      mark: true, // v1.0.35 — the extension's icon after the label (FSSE.syncMark)
       sameTab: true,
       label: "Family Ordinance Opportunities",
       anchorLabel: ["Temple Opportunities", "Ordinances Ready"],
@@ -3133,6 +3138,7 @@
     {
       id: "remaining-ordinances",
       section: "temple",
+      mark: true, // v1.0.35 — the extension's icon after the label (FSSE.syncMark)
       sameTab: true,
       label: "Remaining Temple Ordinances",
       anchorLabel: ["Family Ordinance Opportunities", "Temple Opportunities", "Ordinances Ready"],
@@ -3152,6 +3158,7 @@
     {
       id: "family-remaining-ordinances",
       section: "temple",
+      mark: true, // v1.0.35 — the extension's icon after the label (FSSE.syncMark)
       sameTab: true,
       label: "Families with Remaining Ordinances",
       anchorLabel: ["Remaining Temple Ordinances", "Family Ordinance Opportunities", "Temple Opportunities", "Ordinances Ready"],

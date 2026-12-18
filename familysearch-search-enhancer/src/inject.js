@@ -346,6 +346,16 @@
     "Family Name Assist",
     "Schedule Temple Appointment",
   ];
+  // v1.0.37 (Kevin's screenshots of Temple › My Reservations, 2026-12-17): that page's own
+  // LEFT-HAND PANEL lists five of the names above (My Reservations · Group Reservations · Shared
+  // with Temple · Completed · Ordinances Ready · Family Opportunities · Schedule Temple
+  // Appointment · Reservation Policy), so it passed for a copy of the dropdown — and, being the
+  // only SHOWN one while the dropdown is closed, it got the four links, which then hopped to the
+  // dropdown whenever that opened and back again. His decision: the links belong in the top
+  // Temple menu only. A copy naming one of the panel's OWN entries is that panel: it still
+  // proves the account has a Temple menu (templeMenuState), but findTempleSection never picks
+  // it. ("Reservation Policy" is no substring of the footer's "Reservation Policies".)
+  const PANEL_ONLY = ["Group Reservations", "Reservation Policy"];
   // "Actually shown to the user" — stricter than getClientRects(): a closed menu hidden via
   // visibility/opacity/a collapsed box still HAS client rects (the v0.2.66 miss).
   const shown = (el) => {
@@ -366,7 +376,7 @@
       for (let i = 0; i < 12 && node.parentElement; i++) {
         node = node.parentElement;
         if (KNOWN_TEMPLE.filter((k) => node.textContent.includes(k)).length >= 3) {
-          if (!candidates.some((c) => c.node === node)) candidates.push({ node });
+          if (!candidates.some((c) => c.node === node)) candidates.push({ node, panel: PANEL_ONLY.some((k) => node.textContent.includes(k)) });
           break;
         }
       }
@@ -458,10 +468,15 @@
       }
       return null;
     }
-    const candidates = templeCopies(deepElements(document));
+    const copies = templeCopies(deepElements(document));
+    // v1.0.37: the temple pages' own side panel is never the menu (see PANEL_ONLY).
+    const candidates = copies.filter((c) => !c.panel);
     if (!candidates.length) {
-      if (findTempleSection._last !== "none") FSSE.log("temple section: not found (non-member account, or the menu is not rendered while closed)");
-      findTempleSection._last = "none";
+      const why = copies.length ? "none (only the page's own side panel lists these entries — the links go in the top Temple menu)" : "none";
+      if (findTempleSection._last !== why) {
+        FSSE.log(copies.length ? "temple section: " + why : "temple section: not found (non-member account, or the menu is not rendered while closed)");
+      }
+      findTempleSection._last = why;
       return null;
     }
     const win = candidates.find((c) => shown(c.node));
@@ -697,6 +712,13 @@
       clone.style.display = "";
     }
     // Located BEFORE the icon swap below (a prepended icon would shift the label's path).
+    // v1.0.35–36: the anchor may be one of our MARKED rows (a Temple row cloned from the Temple
+    // row before it) — its "added by the extension" icon and the wrapper around its label text
+    // must not come along: the new row gets its own from syncMark, and the icon swap below must
+    // never take the mark for the row's logo. Done BEFORE the label lookup, so a lookup by text
+    // finds the label element itself, never the wrapper inside it (the mark lives inside the
+    // label, so the label's path is the same with or without it).
+    stripMark(clone);
     const labelLeaf = labelLeafIn(clone, anchorRow, label);
 
     // Strip native navigation: the row (or a descendant) may be an <a href>.
@@ -742,6 +764,90 @@
   }
   FSSE._cloneRow = cloneRow; // tests/layout.test.js (the hidden-anchor case)
 
+  // ---- v1.0.35: the "added by the extension" mark (Kevin, 2026-12-17: users who never knew the
+  // Temple menu before installing could not tell which entries FamilySearch provides and which
+  // four the extension adds; his pick of four mock-ups = the extension's own icon after the
+  // label, a closing tooltip line, and a settings switch). A site with `mark: true` gets a small
+  // <img alt=""> after its label text: an image with an empty alt adds nothing to textContent,
+  // so every text-based lookup (findSmallestWithText, the anchor chain between the Temple rows,
+  // the KNOWN_TEMPLE count) reads the row exactly as before.
+  // v1.0.36 (Kevin's screenshot of v1.0.35: every icon sat on a line of its own UNDER its label
+  // and made the four rows taller): the Temple dropdown's label element lays its children out
+  // one under the other (a column flex box or a grid), so an image appended beside the text
+  // became a second line. The label text and the icon now share ONE child of the label — a
+  // <span data-fsse-mark-wrap> laid out as an inline flex row that never wraps — which is a
+  // single item whatever the label's own layout is, and no taller than the text line. A label
+  // that holds elements of its own (never seen) keeps the old append.
+  // The icon URL comes from the load-time cache (FSSE.assetUrl) — none to hand (an orphaned
+  // tab) = no icon.
+  const MARK_ATTR = "data-fsse-mark";
+  const MARK_WRAP = "data-fsse-mark-wrap";
+  const MARK_ICON = "icons/icon32.png"; // drawn at MARK_PX — the 32-px file stays sharp on a 4K display
+  const MARK_PX = 14;
+  const MARK_GAP = 6;
+  FSSE.MARK_TIP = "Added by Search Enhancer for FamilySearch.";
+  FSSE.markWanted = function markWanted(site) {
+    if (!site || !site.mark) return false;
+    const S = FSSE.settings;
+    return !(S && typeof S.get === "function" && S.get("temple.mark") === false);
+  };
+  // Take the mark out of a row or a clone: the icon goes, and a wrapper that is its label's only
+  // child gives the label its plain text back. Returns true when anything was removed.
+  function stripMark(root) {
+    if (!root || !root.querySelectorAll) return false;
+    let changed = false;
+    for (const img of Array.from(root.querySelectorAll("[" + MARK_ATTR + "]"))) {
+      img.remove();
+      changed = true;
+    }
+    for (const wrap of Array.from(root.querySelectorAll("[" + MARK_WRAP + "]"))) {
+      const host = wrap.parentElement;
+      if (host && host.childElementCount === 1) host.textContent = wrap.textContent;
+      changed = true;
+    }
+    return changed;
+  }
+  // Idempotent: adds the icon when wanted and absent, removes it when not wanted. Returns true
+  // when the row changed. Called at injection and from content.js's per-tick refresh, so the
+  // settings switch acts without a reload.
+  FSSE.syncMark = function syncMark(row, site) {
+    if (!row || !row.querySelectorAll) return false;
+    if (!FSSE.markWanted(site)) return stripMark(row);
+    if (row.querySelectorAll("[" + MARK_ATTR + "]").length) return false;
+    const src = FSSE.assetUrl(MARK_ICON);
+    if (!src) return false;
+    const img = document.createElement("img");
+    img.setAttribute(MARK_ATTR, "1");
+    img.setAttribute("aria-hidden", "true");
+    img.src = src;
+    img.alt = "";
+    img.width = MARK_PX;
+    img.height = MARK_PX;
+    const box = `display:block;width:${MARK_PX}px;height:${MARK_PX}px;min-width:${MARK_PX}px;max-width:none;padding:0;border:0;flex:none;`;
+    const leaf = row._fsseLabelLeaf || row;
+    if (leaf.childElementCount) {
+      // Not a plain text label: beside whatever it holds, as in v1.0.35.
+      img.style.cssText = box + `display:inline-block;margin:0 0 0 ${MARK_GAP}px;vertical-align:-2px;`;
+      leaf.appendChild(img);
+      return true;
+    }
+    const wrap = document.createElement("span");
+    wrap.setAttribute(MARK_WRAP, "1");
+    wrap.style.cssText = "display:inline-flex;flex-direction:row;flex-wrap:nowrap;align-items:center;white-space:nowrap;margin:0;padding:0;";
+    wrap.textContent = leaf.textContent;
+    img.style.cssText = box + `margin:0 0 0 ${MARK_GAP}px;`;
+    wrap.appendChild(img);
+    leaf.textContent = "";
+    leaf.appendChild(wrap);
+    return true;
+  };
+  // A row's tooltip: the wrapped text and, for a marked row, a closing line of its own.
+  FSSE.rowTip = function rowTip(site, text) {
+    const tip = FSSE.wrapTip(text);
+    if (!FSSE.markWanted(site)) return tip;
+    return (tip ? tip + "\n\n" : "") + FSSE.wrapTip(FSSE.MARK_TIP);
+  };
+
   // Open a search in a new tab — or, for a site with a `tab` name (v0.2.77: GRO and FreeBMD,
   // Kevin's ask after a worklist session piled up search tabs), in ONE named tab that every
   // later search of that site reuses: window.open with a target name navigates the existing
@@ -786,7 +892,8 @@
   FSSE.injectRow = function injectRow(anchorRow, site, label) {
     const { clone } = cloneRow(anchorRow, site, label, site.label);
     clone.setAttribute("data-fsse-id", site.id);
-    clone.setAttribute("title", FSSE.wrapTip(site.tooltip || site.label));
+    clone.setAttribute("title", FSSE.rowTip(site, site.tooltip || site.label));
+    FSSE.syncMark(clone, site); // v1.0.35 — a no-op unless the site is marked
     clone.addEventListener(
       "click",
       (e) => {

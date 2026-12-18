@@ -109,13 +109,16 @@
   // Per-tick refresh of an existing row: live tooltip + (for menus) the open option list.
   function refresh(row, site, person) {
     if (typeof row._fsseRefresh === "function") row._fsseRefresh(person);
-    if (!site.describe) return;
+    // v1.0.35: a marked row (the four Temple links) keeps its icon and its tooltip's closing line
+    // in step with the settings switch, described or not.
+    if (site.mark) FSSE.syncMark(row, site);
+    if (!site.describe && !site.mark) return;
     // v1.0.2: a Temple row's tooltip follows the Labs state, not the tree — it describes
     // without a person (the dropdown is on every page).
-    if (!person && site.section !== "temple") return;
+    if (site.describe && !person && site.section !== "temple") return;
     try {
-      const t = site.describe(person || {});
-      const wrapped = FSSE.wrapTip(t);
+      const t = site.describe ? site.describe(person || {}) : site.tooltip || site.label;
+      const wrapped = FSSE.rowTip(site, t);
       if (wrapped && row.getAttribute("title") !== wrapped) row.setAttribute("title", wrapped);
     } catch (err) {
       console.warn("[FSSE] describe failed for", site.id, err);

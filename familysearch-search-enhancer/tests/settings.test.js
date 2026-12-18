@@ -82,8 +82,10 @@ function fakeChrome(seedSync, seedLocal) {
     S.schemaFor("temple.extendDays").group === "temple" && S.schemaFor("temple.extendDays").type === "select" && S.DEFAULTS["temple.extendDays"] === "14" &&
     S.schemaFor("temple.extendDays").choices.map((c) => c.value).join(",") === "7,14,21,30,60,90" &&
     S.normalize({ "temple.extendDays": "30", "temple.extend": 1 })["temple.extendDays"] === "30" && S.normalize({ "temple.extend": 1 })["temple.extend"] === true && S.normalize({ "temple.extendDays": "5" })["temple.extendDays"] === "14");
-  check("v1.0.8: the Temple group still holds the four links first; the aid's two entries follow them",
-    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.extend,temple.extendDays");
+  check("v1.0.8 / v1.0.35: the Temple group still holds the four links first; the mark switch, then the aid's two entries follow them",
+    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.mark,temple.extend,temple.extendDays");
+  check("v1.0.35: \"Mark the links added to the Temple menu\" is a plain switch, on by default, and a stored off stays off",
+    S.schemaFor("temple.mark").type !== "select" && S.DEFAULTS["temple.mark"] === true && S.get("temple.mark") === true && S.normalize({ "temple.mark": false })["temple.mark"] === false && S.normalize({})["temple.mark"] === true);
   check("v1.0.27: \"rehearse only\" is an ADVANCED switch (a testing aid), hidden with the Temple group, under its old key, off by default — off is what makes a row's Extend link the real run",
     S.schemaFor("temple.extendRehearsal").group === "advanced" && S.schemaFor("temple.extendRehearsal").withTemple === true && /^Extend reservations: rehearse only$/.test(S.schemaFor("temple.extendRehearsal").label) &&
     S.SCHEMA.filter((s) => s.group === "advanced").map((s) => s.key).join(",") === "debug,test.center,temple.extendRehearsal,temple.extendDemo" && S.DEFAULTS["temple.extendRehearsal"] === false && S.get("temple.extendRehearsal") === false && !/rehearsal/i.test(S.schemaFor("temple.extend").label));

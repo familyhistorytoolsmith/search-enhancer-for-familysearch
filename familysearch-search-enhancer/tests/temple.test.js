@@ -46,5 +46,9 @@ check("tooltips describe, not URL/label echoes",
   all.every((s) => s.tooltip && !s.tooltip.includes("familysearch.org") && s.tooltip.toLowerCase() !== s.label.toLowerCase() && s.tooltip.length > 40));
 check("only the Labs-experiment row carries describe + confirmText (the campaign rows are static)",
   [to, foo, ro].every((s) => !s.describe && !s.confirmText) && typeof fro.describe === "function" && typeof fro.confirmText === "function" && fro.describe({}) === fro.tooltip);
+// v1.0.35 (Kevin, 2026-12-17): the four added links carry the extension's icon after the label,
+// so a user who never knew the Temple menu can tell them from FamilySearch's own entries. The
+// icon itself is drawn by inject.js (tests/layout.test.js); here: which sites ask for it.
+check("mark: true on the four Temple rows and on no other site", all.every((s) => s.mark === true) && FSSE.SITES.every((s) => s.mark !== true || s.section === "temple"));
 
 process.exit(fails ? 1 : 0);

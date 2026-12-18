@@ -309,6 +309,15 @@ with someone on your Completed list whose other members still need ordinances. I
 the experiment is turned on at [FamilySearch Labs](https://www.familysearch.org/en/labs/); turned
 off, FamilySearch shows its own "Page Not Found".
 
+**Which links are the extension's?** Each of the four carries the extension's small blue icon
+(the one on the toolbar) right after its label, and its tooltip ends "Added by Search Enhancer for
+FamilySearch." FamilySearch's own entries have neither. The switch *Mark the links added to the
+Temple menu* on the settings page removes the icon and that line.
+
+The links are added to the **top Temple menu only**. The left-hand panel of the temple pages
+(My Reservations and its neighbours) is that page's own navigation and is left as FamilySearch
+draws it.
+
 The extension knows whether the experiment is on from the page's own data: FamilySearch's pages
 read the Labs preference at load, and the extension listens to that response, exactly as it does
 for the Quality Score — no request of its own. The row is always shown:
@@ -451,6 +460,7 @@ in a new tab; that page says which version it describes.
 | **Map pins** | Person page (and the tree views' side panel) · Sources tab · Source Linker | No 📍 links on that kind of page; any already shown disappear within a second. |
 | **Quality Score** | the tooltip | Hovering the badge shows only what FamilySearch shows. |
 | **Temple menu** | Temple Opportunities · Family Ordinance Opportunities · Remaining Temple Ordinances · Families with Remaining Ordinances | That link is not added (for the last one, no banner on its page either) — handy should FamilySearch start offering one of these tools itself. The whole group is left out of the settings page when an open, signed-in FamilySearch tab shows no Temple menu (see below). |
+| | Mark the links added to the Temple menu | On: the extension's small icon follows each of the four added links and their tooltips end "Added by Search Enhancer for FamilySearch." Off: the four links look like FamilySearch's own. |
 | | Extend reservations (on unless you switch it off) · the window in which an extension is offered (7 to 90 days, 14 by default) | On: the days left on every row, and — for reservations expiring inside the window — the Extend link on My Reservations (see above). Off: nothing is added there. |
 | **Regional sites** | *Ancestry* — ancestry.com (default), ancestry.co.uk, .ca, .com.au, .de, .fr, .it, .se, .mx, or the library / FamilySearch Center editions; *FindMyPast* — findmypast.com (default), .co.uk, .ie, .com.au | Every Ancestry or Findmypast link **this extension builds** (the Newspapers menu's Findmypast entries included) opens on the chosen site — pick the one your subscription is on. The search grammar is the same on every regional site. FamilySearch's own *All Collections* entry still opens wherever FamilySearch sends it, and the *Ancestry Institution* menu always uses ancestryinstitution.com. |
 | **Advanced** (collapsed — click the title to show it) | Console diagnostics | On: the extension's `[FSSE]` messages appear in the DevTools console (filter by `FSSE`) — turn it on to paste the lines into a bug report, off again afterwards. |

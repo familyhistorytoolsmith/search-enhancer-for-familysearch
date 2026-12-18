@@ -37,6 +37,10 @@ function el(tag, kids, opts) {
     get nextElementSibling() { const p = this.parentElement; if (!p) return null; return p.children[p.children.indexOf(this) + 1] || null; },
     after(node) { const p = this.parentElement; node.remove(); node.parentElement = p; p.children.splice(p.children.indexOf(this) + 1, 0, node); },
     remove() { const p = this.parentElement; if (!p) return; p.children.splice(p.children.indexOf(this), 1); this.parentElement = null; },
+    // v1.0.35: an element is appended as the last child; a text node (document.createTextNode) joins the text.
+    querySelector(sel) { return this.querySelectorAll(sel)[0] || null; },
+    replaceWith(node) { const p = this.parentElement; if (!p) return; node.parentElement = p; p.children.splice(p.children.indexOf(this), 1, node); this.parentElement = null; },
+    appendChild(node) { if (node && node._isText) { this._text += node.text; return node; } if (node.parentElement) node.remove(); node.parentElement = this; this.children.push(node); return node; },
     contains(other) { for (let x = other; x; x = x.parentElement) if (x === this) return true; return false; },
     isShown() { for (let x = this; x; x = x.parentElement) if (x._hidden) return false; return true; },
     getBoundingClientRect() { return this.isShown() ? { width: 200, height: 24 } : { width: 0, height: 0 }; },
@@ -333,7 +337,91 @@ FSSE._userGestureSeen = true;
 const openDd = templeDropdown();
 globalThis.document = el("body", [masthead([...NAV, "Temple"]), templeDropdown({ hidden: true }), openDd]);
 check("findTempleSection: unchanged — the SHOWN copy of the dropdown's list is picked among two", FSSE.findTempleSection() === openDd.children[0]);
+// v1.0.37 (Kevin's screenshots of Temple › My Reservations): that page's own left-hand panel
+// lists five of the menu's entries — it is never the menu, shown or not.
+const sidePanel = () => el("aside", [el("ul", ["My Reservations", "Group Reservations", "Shared with Temple", "Completed", "Ordinances Ready", "Family Opportunities", "Schedule Temple Appointment", "Reservation Policy"].map(li))]);
+globalThis.document = el("body", [masthead([...NAV, "Temple"]), templeDropdown({ hidden: true }), sidePanel()]);
+check("findTempleSection: My Reservations with the dropdown closed → nothing (the shown side panel is not the menu)", FSSE.findTempleSection() === null);
+const openOnPage = templeDropdown();
+const panelOnPage = sidePanel();
+globalThis.document = el("body", [masthead([...NAV, "Temple"]), panelOnPage, openOnPage]);
+check("findTempleSection: My Reservations with the dropdown open → the dropdown, although the side panel comes first in the page", FSSE.findTempleSection() === openOnPage.children[0]);
+globalThis.document = el("body", [masthead(NAV, { hidden: true }), sidePanel()]);
+check("findTempleSection: a side panel alone → nothing; the temple check still counts it as a sign of a Temple menu", FSSE.findTempleSection() === null && FSSE.templeMenuState().temple === true);
+// The footer names "Reservation Policies" — not the panel's "Reservation Policy": a dropdown that
+// shared an ancestor with it would still be the menu.
+const withFooter = el("div", [templeDropdown().children[0], footer()]);
+globalThis.document = el("body", [masthead([...NAV, "Temple"]), withFooter]);
+check("findTempleSection: the footer's 'Reservation Policies' does not make a panel of the menu", FSSE.findTempleSection() !== null);
 FSSE._userGestureSeen = false;
+
+// ---- v1.0.35: the "added by the extension" mark — the extension's icon after the label of a
+// `mark: true` row (the four Temple links), a closing tooltip line, the settings switch ------
+{
+  const doc = el("body", []);
+  doc.createElement = (t) => el(t, []);
+  doc.createTextNode = (t) => ({ _isText: true, text: String(t) });
+  globalThis.document = doc;
+  const ICON = "chrome-extension://test/icons/icon32.png";
+  const marks = (row) => row.querySelectorAll("[data-fsse-mark]");
+  const marked = { id: "temple-opportunities", mark: true, tooltip: "Find ordinances." };
+  const plain = { id: "plain", tooltip: "A plain row." };
+  const ready = mkRow("Ordinances Ready");
+  const first = FSSE._cloneRow(ready.row, marked, "Ordinances Ready", "Temple Opportunities");
+
+  check("mark: no icon URL to hand (an orphaned tab, node) → no icon and no error", FSSE.syncMark(first.clone, marked) === false && marks(first.clone).length === 0);
+  FSSE._assetUrls.set("icons/icon32.png", ICON);
+  // v1.0.36 (Kevin's screenshot: the icon on a line of its own under the label): text and icon
+  // share ONE child of the label — a wrapper laid out as a row that never wraps.
+  const wraps = (row) => row.querySelectorAll("[data-fsse-mark-wrap]");
+  check("mark: syncMark adds ONE icon", FSSE.syncMark(first.clone, marked) === true && marks(first.clone).length === 1);
+  const wrap = wraps(first.clone)[0];
+  check("mark: the label holds ONE child — a wrapper with the label text and, after it, the icon", first.labelLeaf.children.length === 1 && first.labelLeaf.children[0] === wrap && first.labelLeaf._text === "" && wrap._text === "Temple Opportunities" && wrap.children.length === 1 && wrap.children[0] === marks(first.clone)[0]);
+  check("mark: the wrapper is a row that cannot wrap (so the icon stays on the label's line)", /inline-flex/.test(wrap.style.cssText) && /flex-wrap:nowrap/.test(wrap.style.cssText) && /white-space:nowrap/.test(wrap.style.cssText) && /align-items:center/.test(wrap.style.cssText));
+  const icon = marks(first.clone)[0];
+  check("mark: the icon is the extension's own, 14 px, with an empty alt", icon.tagName === "IMG" && icon.src === ICON && icon.alt === "" && icon.width === 14 && icon.height === 14 && /14px/.test(icon.style.cssText));
+  check("mark: the row's text is unchanged, so the label is still found by text", first.clone.textContent === "Temple Opportunities" && FSSE.findSmallestWithText(first.clone.querySelectorAll("*"), "Temple Opportunities") === wrap && wrap.parentElement === first.labelLeaf);
+  check("mark: a second call adds nothing", FSSE.syncMark(first.clone, marked) === false && marks(first.clone).length === 1);
+  check("mark: an unmarked site gets no icon and a plain tooltip", FSSE.syncMark(FSSE._cloneRow(ready.row, plain, "Ordinances Ready", "Plain").clone, plain) === false && FSSE.rowTip(plain, plain.tooltip) === FSSE.wrapTip(plain.tooltip) && FSSE.markWanted(plain) === false && FSSE.markWanted(null) === false);
+
+  // The next Temple row is cloned FROM the marked one (the anchor chain).
+  const second = FSSE._cloneRow(first.clone, { id: "family-ordinance-opportunities", mark: true }, "Temple Opportunities", "Family Ordinance Opportunities");
+  check("mark: a clone of a marked row carries no copied icon or wrapper, the original keeps its own", marks(second.clone).length === 0 && wraps(second.clone).length === 0 && second.labelLeaf._text === "Family Ordinance Opportunities" && second.clone.textContent === "Family Ordinance Opportunities" && marks(first.clone).length === 1 && wraps(first.clone).length === 1);
+  FSSE.syncMark(second.clone, marked);
+  check("mark: …and gets exactly one of its own", marks(second.clone).length === 1 && wraps(second.clone).length === 1 && second.clone.textContent === "Family Ordinance Opportunities");
+  // A marked anchor whose label path is not known: the label is found by text — the label
+  // element itself, never the wrapper inside it.
+  const byText = FSSE._cloneRow(first.clone.cloneNode(true), null, "Temple Opportunities", "By Text");
+  check("mark: a lookup by text on a marked anchor relabels the label element", byText.labelLeaf && byText.labelLeaf.tagName === "SPAN" && byText.labelLeaf._text === "By Text" && byText.clone.textContent === "By Text" && wraps(byText.clone).length === 0);
+  // A marked anchor whose label cannot be found (the text is appended): the copied icon still goes.
+  const lost = first.clone.cloneNode(true);
+  const fallback = FSSE._cloneRow(lost, null, "No Such Label", "Other");
+  check("mark: the copied icon is stripped on the fallback path too", fallback.labelLeaf === null && marks(fallback.clone).length === 0 && wraps(fallback.clone).length === 0);
+  // A site with a custom icon cloned from a marked row: the row's LOGO is swapped, not our mark.
+  const swapped = FSSE._cloneRow(first.clone, { id: "x", icon: "icons/icon32.png" }, "Temple Opportunities", "With Icon");
+  check("mark: a custom-icon clone of a marked row swaps the logo and holds no mark", marks(swapped.clone).length === 0 && swapped.clone.children[0].children[0].tagName === "IMG" && swapped.clone.children[0].children[0].src === ICON);
+
+  // The tooltip's closing line.
+  check("mark: rowTip ends with a line of its own", FSSE.rowTip(marked, marked.tooltip) === "Find ordinances.\n\n" + FSSE.wrapTip(FSSE.MARK_TIP) && /^Added by Search Enhancer/.test(FSSE.MARK_TIP) && FSSE.rowTip(marked, "") === FSSE.wrapTip(FSSE.MARK_TIP));
+
+  // The settings switch (temple.mark): off → the icon and the line go; on again → back.
+  FSSE.settings = { get: (k) => (k === "temple.mark" ? false : undefined) };
+  check("mark: switched off in the settings → not wanted, the icon is removed, the tooltip is plain", FSSE.markWanted(marked) === false && FSSE.syncMark(first.clone, marked) === true && marks(first.clone).length === 0 && FSSE.syncMark(first.clone, marked) === false && FSSE.rowTip(marked, marked.tooltip) === "Find ordinances.");
+  check("mark: …and the label is plain text again, as FamilySearch's own rows", wraps(first.clone).length === 0 && first.labelLeaf.children.length === 0 && first.labelLeaf._text === "Temple Opportunities");
+  FSSE.settings = { get: () => true };
+  check("mark: switched on again → the icon is back", FSSE.syncMark(first.clone, marked) === true && marks(first.clone).length === 1 && first.clone.textContent === "Temple Opportunities");
+  delete FSSE.settings;
+  check("mark: no settings store at all = on", FSSE.markWanted(marked) === true);
+  check("mark: a row without a known label element takes the icon at its end", (() => { const bare = el("li", ["Bare"]); return FSSE.syncMark(bare, marked) === true && marks(bare).length === 1 && bare.textContent === "Bare"; })());
+  check("mark: a label that holds elements of its own keeps them — the icon is appended beside them, no wrapper", (() => {
+    const lab = el("span", [el("b", ["Rich"]), el("i", [" label"])]);
+    const rich = el("li", [lab]);
+    rich._fsseLabelLeaf = lab;
+    return FSSE.syncMark(rich, marked) === true && wraps(rich).length === 0 && lab.children.length === 3 && lab.children[2] === marks(rich)[0] && rich.textContent === "Rich label";
+  })());
+  check("mark: no row → false, no error", FSSE.syncMark(null, marked) === false);
+  FSSE._assetUrls.delete("icons/icon32.png");
+}
 
 console.log(fails ? `\n${fails} FAILURE(S)` : "\nALL PASS");
 process.exit(fails ? 1 : 0);

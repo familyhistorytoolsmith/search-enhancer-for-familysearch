@@ -102,6 +102,9 @@
     { key: "site.family-ordinance-opportunities", group: "temple", label: "Family Ordinance Opportunities", hint: "Select the available ordinances for the descendants of your ancestors.", default: true },
     { key: "site.remaining-ordinances", group: "temple", label: "Remaining Temple Ordinances", hint: "Further ordinances for people on your Completed list.", default: true },
     { key: "site.family-remaining-ordinances", group: "temple", label: "Families with Remaining Ordinances", hint: "Select families from your completed list whose members are in need of ordinances. This is currently a FamilySearch Labs experiment.", default: true },
+    // v1.0.35 — the extension's icon after each of the four added links (inject.js FSSE.syncMark):
+    // users who never knew the Temple menu could not tell which entries are FamilySearch's own.
+    { key: "temple.mark", group: "temple", label: "Mark the links added to the Temple menu", hint: "Shows this extension's icon after each added link.", default: true },
     // v1.0.8 — the "extend reservation" aid on Temple › My Reservations (extend.js): the first
     // feature that changes something on FamilySearch for the user, and only after the user confirms
     // it for one relative (v1.0.8–9 only rehearsed; v1.0.10 = the real run). Off by default
