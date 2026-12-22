@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.0.34"
+VERSION = "1.0.45"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -416,7 +416,7 @@ story += block(heading("IrishGenealogy " + TRI + " \u2014 Ireland\u2019s free of
     "<b>Church registers</b> of selected dioceses (Dublin, Kerry, Cork &amp; Ross and others) \u2014 partial coverage, so absence proves nothing.",
 ])
 story += block(heading("Newspapers " + TRI + " \u2014 grouped by region, only for countries the person touched", "news32.png"), [
-    "<b>Worldwide:</b> Newspapers.com, OldNews (MyHeritage). <b>United States:</b> GenealogyBank, the free Chronicling America "
+    "<b>Worldwide:</b> Newspapers.com, OldNews (MyHeritage), NewspaperArchive. <b>United States:</b> GenealogyBank, the free Chronicling America "
     "(to 1963). <b>UK &amp; Ireland:</b> Findmypast\u2019s British &amp; Irish newspapers, and the British Newspaper Archive itself "
     "(the name plus a town, one entry per town). <b>Australia:</b> the free Trove. "
     "<b>New Zealand:</b> the free Papers Past.",
@@ -481,7 +481,7 @@ story += block(heading("Temple menu links (signed-in church members only)"), [
      "<b>Families with Remaining Ordinances</b> \u2014 a FamilySearch Labs experiment: families with someone on your Completed "
      "list whose other members still need ordinances. While the experiment is off for your account, the click first offers to "
      "turn it on through FamilySearch\u2019s own Labs page; Shift+click opens the Labs page."],
-    "Accounts without a Temple menu are unaffected.",
+    "Every link the extension adds to the Temple menu carries its small icon. Accounts without a Temple menu are unaffected.",
 ])
 
 EXT = "<b>" + sym("↻") + " Extend</b>"   # ↻ Extend
@@ -513,11 +513,28 @@ story += figure("screenshot-5-quality-score-settings.png",
                 "Left: the tooltip on a Medium badge and the steps that would lift the score to High. Right: the settings "
                 "page, a switch for every feature.")
 
+story += block(heading("Completed summary: the ordinances completed from your reservations (church members only)"), [
+    "FamilySearch’s <b>Temple › Completed</b> page lists the ordinances completed from your reservations, about two years "
+    "back. A <b>Completed summary</b> panel sits above that list, and a <b>Completed Summary</b> link follows <i>Completed</i> in "
+    "the Temple menu. The link, or the panel’s <b>Load summary</b> button, counts the whole list in about a second.",
+    "It opens as <b>charts</b>: the whole list and the people helped, the current year by ordinance with last year beside it, a "
+    "bar for every month (<i>By ordinance</i> or <i>By gender</i>), ordinances for women, for men and for couples (a sealing to "
+    "spouse), and the temples, countries and birth centuries involved. <b>View as table</b> gives the same figures by year, "
+    "quarter or month.",
+    "These are ordinances completed <i>from your reservations</i> — names shared with the temple are completed by others — so it "
+    "is not a personal tally. The extension reads the list FamilySearch’s own page loads (it presses the page’s own "
+    "<i>Download List</i> button; no file is saved) and keeps nothing once the tab closes.",
+    "It is on unless you switch it off: <i>Completed summary</i> under <i>Temple menu</i> on the settings page.",
+])
+story += figure("guide-completed-summary.png",
+                "The Completed summary, here with sample figures: the headline numbers, the current year by ordinance, a bar "
+                "for every month, and <i>By gender</i>.")   # the picture: make-completed-picture.js (invented rows)
+
 story += section("Good to know")
 story += bullets([
     "<b>Accounts and costs.</b> Free with no login: FreeBMD, IrishGenealogy, Chronicling America, Trove, Papers Past, FamilySearch itself. "
     "Free account: GRO, ScotlandsPeople (index results; images cost credits). Subscription to view records: Ancestry, "
-    "MyHeritage, Findmypast, Newspapers.com, GenealogyBank, British Newspaper Archive, RootsIreland (counts free).",
+    "MyHeritage, Findmypast, Newspapers.com, NewspaperArchive, GenealogyBank, British Newspaper Archive, RootsIreland (counts free).",
     "<b>Both FamilySearch person pages</b> are supported \u2014 the classic page and the new Labs page \u2014 and the rows follow "
     "FamilySearch\u2019s own styling, so they look native.",
     "<b>The searches are suggestions.</b> Attaching a record is still your decision on the results page; the extension never "

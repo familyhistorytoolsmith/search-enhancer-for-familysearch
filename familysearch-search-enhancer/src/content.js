@@ -357,7 +357,7 @@
       }
     }
     // v1.0.41: on Temple › Completed the "Completed summary" panel (completed.js; its own settings
-    // switch, off by default; a no-op on every other page).
+    // switch, on by default since v1.0.45; a no-op on every other page).
     if (FSSE.completed) {
       try {
         FSSE.completed.tick();

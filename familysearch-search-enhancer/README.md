@@ -424,8 +424,8 @@ when the tab closes — nothing about reservations is saved by the extension.
 
 FamilySearch's **Temple › Completed** page lists the ordinances completed from your reservations, 50
 at a time, for about two years (or 3,000 ordinances, whichever comes first). With **Completed
-summary** switched on in the settings (Temple menu group; off by default while the feature is new),
-a panel above that list counts them, and the Temple menu gains a **Completed Summary** link right
+summary** on (it is unless you switch it off: Temple menu group on the settings page), a panel
+above that list counts them, and the Temple menu gains a **Completed Summary** link right
 after FamilySearch's own **Completed**.
 
 - The panel starts as one line with FamilySearch's own totals and a **Load summary** button.
@@ -502,7 +502,7 @@ in a new tab; that page says which version it describes.
 | **Temple menu** | Temple Opportunities · Family Ordinance Opportunities · Remaining Temple Ordinances · Families with Remaining Ordinances | That link is not added (for the last one, no banner on its page either) — handy should FamilySearch start offering one of these tools itself. The whole group is left out of the settings page when an open, signed-in FamilySearch tab shows no Temple menu (see below). |
 | | Mark the links added to the Temple menu | On: the extension's small icon follows each of the four added links and their tooltips end "Added by Search Enhancer for FamilySearch." Off: the four links look like FamilySearch's own. |
 | | Extend reservations (on unless you switch it off) · the window in which an extension is offered (7 to 90 days, 14 by default) | On: the days left on every row, and — for reservations expiring inside the window — the Extend link on My Reservations (see above). Off: nothing is added there. |
-| | Completed summary | Off by default while the feature is new. On: a summary panel above the list on Temple › Completed and a Completed Summary link in the Temple menu (see above). |
+| | Completed summary | On unless you switch it off: a summary panel above the list on Temple › Completed and a Completed Summary link in the Temple menu (see above). Off: neither. |
 | **Regional sites** | *Ancestry* — ancestry.com (default), ancestry.co.uk, .ca, .com.au, .de, .fr, .it, .se, .mx, or the library / FamilySearch Center editions; *FindMyPast* — findmypast.com (default), .co.uk, .ie, .com.au | Every Ancestry or Findmypast link **this extension builds** (the Newspapers menu's Findmypast entries included) opens on the chosen site — pick the one your subscription is on. The search grammar is the same on every regional site. FamilySearch's own *All Collections* entry still opens wherever FamilySearch sends it, and the *Ancestry Institution* menu always uses ancestryinstitution.com. |
 | **Advanced** (collapsed — click the title to show it) | Console diagnostics | On: the extension's `[FSSE]` messages appear in the DevTools console (filter by `FSSE`) — turn it on to paste the lines into a bug report, off again afterwards. |
 | | Simulate a FamilySearch Center | Off by default; for testing. On: stand-ins for the two rows FamilySearch lists only on a FamilySearch Center's network are added to Search Records, so the *Ancestry Institution ▸* and *MyHeritage Library Edition ▸* menus can be looked at anywhere. The stand-ins are copies of FamilySearch's own *Ancestry* / *MyHeritage* rows under the other name — the markup a center shows. Their searches open the institution sites, which let you in only at a center; the first entry (*All Collections*) opens the extension's own search there, since no FamilySearch link stands behind a stand-in. |
