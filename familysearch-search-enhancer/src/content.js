@@ -156,7 +156,7 @@
     if (searchSection) FSSE.dumpDiag(); // one-time page map (only logs once)
     const person = FSSE.currentPerson;
     for (const site of FSSE.SITES) {
-      if (FSSE.settings && !FSSE.settings.siteEnabled(site.id)) continue; // off in the settings
+      if (FSSE.settings && !siteOn(site)) continue; // off in the settings
       const section = site.section === "temple" ? templeSection : searchSection;
       if (!section) continue;
       const native = site.replaces && FSSE.findNativeEntry ? FSSE.findNativeEntry(section, site.replaces) : null;
@@ -192,10 +192,16 @@
   // exists only while open, so a cleanup that waited for a found section would leave a
   // switched-off menu's row in place (and the native row hidden) until the user opened it.
   const prunedSeen = {};
+  // A site is on unless its own switch is off; a site that names a `setting` (v1.0.42 — the
+  // Temple menu's "Completed Summary" link belongs to the Completed summary's switch) is on only
+  // while that switch is.
+  function siteOn(site) {
+    return FSSE.settings.siteEnabled(site.id) && (!site.setting || FSSE.settings.get(site.setting) === true);
+  }
   function pruneDisabled() {
     if (!FSSE.settings) return;
     for (const site of FSSE.SITES) {
-      if (FSSE.settings.siteEnabled(site.id)) {
+      if (siteOn(site)) {
         prunedSeen[site.id] = false;
         continue;
       }
@@ -348,6 +354,15 @@
         FSSE.extend.tick();
       } catch (err) {
         console.warn("[FSSE] extend tick failed", err);
+      }
+    }
+    // v1.0.41: on Temple › Completed the "Completed summary" panel (completed.js; its own settings
+    // switch, off by default; a no-op on every other page).
+    if (FSSE.completed) {
+      try {
+        FSSE.completed.tick();
+      } catch (err) {
+        console.warn("[FSSE] completed tick failed", err);
       }
     }
   }

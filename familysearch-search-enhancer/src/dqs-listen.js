@@ -40,6 +40,16 @@
 // page memory only; NOTHING is posted until the isolated script asks (FSSE_RESERVATIONS_REQUEST —
 // it asks only while the user's switch is on). Still no request of ours.
 //
+// v1.0.41 — and the page's OWN reads of the Temple › Completed list, for src/completed.js (the
+// "Completed summary"; nothing is posted while its switch is off):
+//   GET /service/tree/tree-data/completed-ordinances?size=50&page=N[&groupByPrincipalPersonId=true]
+//   GET /service/tree/tree-data/reservations/list/<user>/counts   (completedOrdinances, …Persons)
+// The page asks for 50 at a time; FamilySearch's own "Download List" button asks for the whole
+// list (size=300, every page at once — read off its public temple bundle, 2026-12-22). Each row is
+// slimmed to what the summary counts — ordinance, date, temple, the person's ID and sex, the
+// qualifying event — and NO NAME is kept. Rows of the grouped view (one row per person) are left
+// out. Page memory only; still no request of ours.
+//
 // No FSSE namespace here (page world). Exported for tests via module.exports when run in
 // node: install(win) wires a fake window.
 (() => {
@@ -235,8 +245,8 @@
   const sharedList = (query) => /(?:^|&)sharedWithTemple=true(?:&|$)/i.test(query || "");
   // A compact description of one raw row for the console: every key with its type, a sample only
   // for date / status / flag fields (never a name).
-  function shapeOf(row, max, levels) {
-    const SAFE = /date|expir|status|^can|printed|assigned|^type$|reason|dup|permission|problem|qualif|hover/i;
+  function shapeOf(row, max, levels, safe) {
+    const SAFE = safe || /date|expir|status|^can|printed|assigned|^type$|reason|dup|permission|problem|qualif|hover/i;
     const deep = levels || 2;
     const desc = (v, k, depth) => {
       if (v === null) return "null";
@@ -252,6 +262,55 @@
     } catch (_) {
       return "";
     }
+  }
+
+  // ---- the Completed list (v1.0.41) ----
+  const COMP_RE = /\/service\/tree\/tree-data\/completed-ordinances(?:\?([^#]*))?(?:#|$)/i;
+  const COUNTS_RE = /\/service\/tree\/tree-data\/reservations\/list\/[^/?#]+\/counts(?:[?#]|$)/i;
+  const MAX_COMP = 4000; // FamilySearch keeps at most 3,000 ordinances on the list
+  const COMP_SAFE = /date|^type$|ordinanceType|gender|^sex$|templeCode|templeName|qualif|rtoId/i;
+  const groupedQuery = (query) => /(?:^|&)groupByPrincipalPersonId=true(?:&|$)/i.test(query || "");
+  // The completed rows of a response: the response itself, or a list one or two levels down,
+  // whose entries name an ordinance.
+  function completedRowsOf(json) {
+    const isRow = (o) => !!o && typeof o === "object" && !Array.isArray(o) && typeof o.ordinanceType === "string";
+    const rowList = (a) => (Array.isArray(a) && a.some(isRow) ? a : null);
+    if (!json || typeof json !== "object") return null;
+    if (rowList(json)) return json;
+    for (const k of Object.keys(json)) {
+      const v = json[k];
+      if (rowList(v)) return v;
+      if (!v || typeof v !== "object" || Array.isArray(v)) continue;
+      for (const kk of Object.keys(v)) if (rowList(v[kk])) return v[kk];
+    }
+    return null;
+  }
+  // One completed ordinance → { key, rto, type, date, dateText, temple, code, pid, sex, q }.
+  // Never a name. `key` tells one ordinance from another (the page's 50-row pages and the
+  // download's 300-row pages overlap).
+  function slimCompleted(r) {
+    if (!r || typeof r !== "object" || typeof r.ordinanceType !== "string") return null;
+    const str = (...c) => {
+      const v = c.find((x) => (typeof x === "string" && x) || typeof x === "number");
+      return v == null ? "" : String(v);
+    };
+    const persons = r.persons && typeof r.persons === "object" ? r.persons : {};
+    const p = persons.principal && typeof persons.principal === "object" ? persons.principal : {};
+    const sp = persons.spouse && typeof persons.spouse === "object" ? persons.spouse : {};
+    const q = r.qualifyingEvent && typeof r.qualifyingEvent === "object" ? r.qualifyingEvent : null;
+    const out = {
+      rto: str(r.rtoId, r.id),
+      type: r.ordinanceType,
+      date: prim(r.performedDate) && r.performedDate != null ? r.performedDate : "",
+      dateText: str(r.localizedPerformedDate),
+      temple: short(str(r.templeName), 80),
+      code: str(r.templeCode),
+      pid: str(p.familyTreePersonId, p.id, p.personId).toUpperCase(),
+      sex: str(p.gender, p.sex),
+      q: q ? { type: str(q.type), date: short(str(q.date), 40), place: short(str(q.place), 160) } : null,
+    };
+    out.key = out.rto || [out.pid, out.type, out.date || out.dateText, str(sp.familyTreePersonId, sp.id).toUpperCase()].join("|");
+    return out;
   }
 
   // Keep only what the tooltip needs (drops ~90% of the bytes).
@@ -379,12 +438,71 @@
         /* never break the page */
       }
     }
+    // v1.0.41 — the Completed list: page memory only, posted once the isolated script asked.
+    const compCache = new Map(); // key → slim row
+    let compCounts = null; // { ordinances, persons } from the page's counts request
+    let compShape = "";
+    let compSubscribed = false;
+    let compPending = 0; // completed-ordinances requests of the page still under way
+    let compResponses = 0;
+    const compTrace = new Map(); // "GET <masked address>" → { n, shape }
+    const compState = () => ({
+      rows: Array.from(compCache.values()),
+      counts: compCounts,
+      shape: compShape,
+      pending: compPending,
+      responses: compResponses,
+      seen: Array.from(compTrace, ([k, v]) => `${k} ×${v.n}${v.shape ? " → " + v.shape : " → (response not read)"}`),
+    });
+    function postComp() {
+      if (!compSubscribed) return;
+      try {
+        win.postMessage(Object.assign({ source: FROM_PAGE, type: "FSSE_COMPLETED" }, compState()), origin());
+      } catch (_) {
+        /* never break the page */
+      }
+    }
+    const compKey = (method, url) => String(method || "GET").toUpperCase() + " " + maskUrl(url);
+    function handleCompleted(u, text, method) {
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch (_) {
+        json = null;
+      }
+      compResponses++;
+      const t = compTrace.get(compKey(method, u));
+      if (t && !t.shape) t.shape = json === null ? `not JSON (${String(text || "").length} chars)` : shapeOf(json, 500, 2, COMP_SAFE);
+      const m = COMP_RE.exec(u);
+      if (json === null || !m || groupedQuery(m[1])) return;
+      const rows = completedRowsOf(json);
+      if (!rows) return;
+      for (const r of rows) {
+        const s = slimCompleted(r);
+        if (!s || !s.key) continue;
+        if (!compShape) compShape = shapeOf(r, 2500, 4, COMP_SAFE);
+        compCache.delete(s.key);
+        compCache.set(s.key, s);
+      }
+      while (compCache.size > MAX_COMP) compCache.delete(compCache.keys().next().value);
+    }
+    // A completed-ordinances request of the page has ended (answered, refused or failed).
+    function settle(url) {
+      try {
+        if (!COMP_RE.test(url)) return;
+        compPending = Math.max(0, compPending - 1);
+        postComp();
+      } catch (_) {
+        /* ignore */
+      }
+    }
     // A completed response body for a URL we watch → parse and publish (scores: slimmed per
     // PID; the Labs preference: the id array, read from the request body when the response
     // carries none).
     function handleText(url, text, reqBody, method) {
       try {
         const u = String(url || "");
+        if (COMP_RE.test(u)) return handleCompleted(u, text, method);
         if (RES_ANY_RE.test(u)) return handleReservations(u, text, method);
         const m = SCORES_RE.exec(u);
         if (m) {
@@ -414,6 +532,14 @@
       }
       traceShape(method, u, json === null ? `not JSON (${String(text || "").length} chars)` : shapeOf(json, 600, 3));
       if (json === null || RES_POPUP_RE.test(u)) return;
+      if (COUNTS_RE.test(u)) {
+        const n = (v) => (typeof v === "number" && isFinite(v) ? v : null);
+        if (n(json.completedOrdinances) != null) {
+          compCounts = { ordinances: json.completedOrdinances, persons: n(json.completedOrdinancePersons) };
+          postComp();
+        }
+        return;
+      }
       const lm = RES_LIST_RE.exec(u);
       if (lm) {
         if (sharedList(lm[1])) return;
@@ -453,11 +579,18 @@
         return "";
       }
     };
-    const watched = (url) => SCORES_RE.test(url) || isLabsUrl(url) || RES_ANY_RE.test(url);
+    const watched = (url) => SCORES_RE.test(url) || isLabsUrl(url) || RES_ANY_RE.test(url) || COMP_RE.test(url);
     // A reservations request leaves its address in the trace as it is made, read or not.
     const noteRequest = (method, url) => {
       try {
         if (RES_ANY_RE.test(url)) traceRequest(method, url);
+        if (COMP_RE.test(url)) {
+          compPending++;
+          const key = compKey(method, url);
+          let t = compTrace.get(key);
+          if (!t && compTrace.size < MAX_TRACE) compTrace.set(key, (t = { n: 0, shape: "" }));
+          if (t) t.n++;
+        }
       } catch (_) {
         /* ignore */
       }
@@ -481,13 +614,19 @@
                     res
                       .clone()
                       .text()
-                      .then((t) => handleText(url, t, reqBody, method), () => {});
-                  }
+                      .then(
+                        (t) => {
+                          handleText(url, t, reqBody, method);
+                          settle(url);
+                        },
+                        () => settle(url)
+                      );
+                  } else settle(url);
                 } catch (_) {
-                  /* ignore */
+                  settle(url);
                 }
               },
-              () => {}
+              () => settle(url)
             );
           }
         } catch (_) {
@@ -529,6 +668,7 @@
                   /* ignore */
                 }
               });
+              if (COMP_RE.test(url)) this.addEventListener("loadend", () => settle(url));
             }
           } catch (_) {
             /* ignore */
@@ -551,6 +691,11 @@
           if (resCache.size || resMine) postRes();
           return;
         }
+        if (e.data.type === "FSSE_COMPLETED_REQUEST") {
+          compSubscribed = true; // from here on every new response is passed on as it arrives
+          if (compCache.size || compCounts) postComp();
+          return;
+        }
         if (e.data.type !== "FSSE_DQS_REQUEST") return;
         const pid = e.data.pid ? String(e.data.pid).toUpperCase() : null;
         if (pid) {
@@ -563,11 +708,11 @@
       }
     });
 
-    return { cache, handleText, labs: () => labsCache, reservations: resState };
+    return { cache, handleText, labs: () => labsCache, reservations: resState, completed: compState };
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, rowsOf, maskUrl, listIds, shapeOf, install };
+    module.exports = { SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
   } else if (typeof window !== "undefined") {
     install(window);
   }

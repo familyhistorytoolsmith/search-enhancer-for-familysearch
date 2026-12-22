@@ -67,23 +67,31 @@ function fakeChrome(seedSync, seedLocal) {
   require(path.join(SRC, "fs-collections.js"));
   require(path.join(SRC, "sites.js"));
   const siteKeys = S.SCHEMA.filter((s) => s.key.startsWith("site.")).map((s) => s.key.slice(5));
-  const ids = FSSE.SITES.map((s) => s.id);
+  // (a site that names a `setting` — the Temple menu's "Completed Summary" link, v1.0.42 — is switched by that setting and has no site.<id> entry)
+  const ids = FSSE.SITES.filter((s) => !s.setting).map((s) => s.id);
   check("every FSSE.SITES id has a site.<id> setting", ids.every((id) => siteKeys.includes(id)), ids.filter((id) => !siteKeys.includes(id)).join(", "));
   check("every site.<id> setting names a real site", siteKeys.every((id) => ids.includes(id)), siteKeys.filter((id) => !ids.includes(id)).join(", "));
   check("each site setting's label is the site's own label", S.SCHEMA.filter((s) => s.key.startsWith("site.")).every((s) => FSSE.SITES.find((x) => x.id === s.key.slice(5)).label === s.label));
-  check("the four replacing menus sit in the 'menus' group, the temple rows in 'temple'", ["fs-records", "ancestry-records", "mh-records", "fmp-records"].every((id) => S.schemaFor("site." + id).group === "menus") && FSSE.SITES.filter((s) => s.section === "temple").every((s) => S.schemaFor("site." + s.id).group === "temple"));
+  check("the four replacing menus sit in the 'menus' group, the temple rows in 'temple'", ["fs-records", "ancestry-records", "mh-records", "fmp-records"].every((id) => S.schemaFor("site." + id).group === "menus") && FSSE.SITES.filter((s) => s.section === "temple").every((s) => S.schemaFor(s.setting || "site." + s.id).group === "temple"));
   check("v1.0.4: the two FamilySearch Center menus have a group of their own, after Extra menus and before Map pins; on by default",
     ["ancestry-institution", "mh-library"].every((id) => S.schemaFor("site." + id).group === "center" && S.DEFAULTS["site." + id] === true) && S.SCHEMA.filter((s) => s.group === "center").length === 2 &&
     S.GROUPS.map((g) => g.id).join(" > ") === "menus > extra > center > pins > dqs > temple > hosts > advanced" && /FamilySearch Center's network/.test(S.GROUPS.find((g) => g.id === "center").intro), S.GROUPS.map((g) => g.id).join(" > "));
   check("every schema entry belongs to a listed group; every key is unique", S.SCHEMA.every((s) => S.GROUPS.some((g) => g.id === s.group)) && new Set(S.SCHEMA.map((s) => s.key)).size === S.SCHEMA.length);
-  check("defaults: every boolean on except the Advanced switches (debug, the center simulation, rehearse only, the demo); both hosts .com and within their choices", S.SCHEMA.every((s) => (s.type === "select" ? s.choices.some((c) => c.value === s.default) : s.default === (s.group !== "advanced"))) && S.DEFAULTS["host.ancestry"] === "ancestry.com" && S.DEFAULTS["host.findmypast"] === "findmypast.com");
+  check("defaults: every boolean on except the Advanced switches (debug, the center simulation, rehearse only, the demo) and, until it is verified, the Completed summary; both hosts .com and within their choices", S.SCHEMA.every((s) => (s.type === "select" ? s.choices.some((c) => c.value === s.default) : s.default === (s.group !== "advanced" && s.key !== "temple.completed"))) && S.DEFAULTS["host.ancestry"] === "ancestry.com" && S.DEFAULTS["host.findmypast"] === "findmypast.com");
   check("v1.0.30: the extend-reservations aid is a Temple-group switch, ON by default (a stored off stays off), with a window select (7–90 days, default 14)",
     S.schemaFor("temple.extend").group === "temple" && S.DEFAULTS["temple.extend"] === true && S.get("temple.extend") === true && S.normalize({ "temple.extend": false })["temple.extend"] === false &&
     S.schemaFor("temple.extendDays").group === "temple" && S.schemaFor("temple.extendDays").type === "select" && S.DEFAULTS["temple.extendDays"] === "14" &&
     S.schemaFor("temple.extendDays").choices.map((c) => c.value).join(",") === "7,14,21,30,60,90" &&
     S.normalize({ "temple.extendDays": "30", "temple.extend": 1 })["temple.extendDays"] === "30" && S.normalize({ "temple.extend": 1 })["temple.extend"] === true && S.normalize({ "temple.extendDays": "5" })["temple.extendDays"] === "14");
   check("v1.0.8 / v1.0.35: the Temple group still holds the four links first; the mark switch, then the aid's two entries follow them",
-    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.mark,temple.extend,temple.extendDays");
+    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.mark,temple.extend,temple.extendDays,temple.completed");
+  // v1.0.41 — the Completed summary (completed.js): in the Temple group, OFF until verified.
+  check("v1.0.41: the Completed summary switch — Temple group, off by default, a stored value kept, nothing said about storing",
+    S.schemaFor("temple.completed").group === "temple" && S.DEFAULTS["temple.completed"] === false && S.get("temple.completed") === false && S.normalize({ "temple.completed": 1 })["temple.completed"] === true &&
+    /Nothing is kept after the tab closes/.test(S.schemaFor("temple.completed").hint) && /from your reservations/.test(S.schemaFor("temple.completed").hint) && /Completed Summary link in the Temple menu/.test(S.schemaFor("temple.completed").hint));
+  const linked = FSSE.SITES.filter((s) => s.setting);
+  check("v1.0.42: the one site switched by another setting is the Completed Summary link — it names a real boolean setting, has no site.<id> entry, and siteEnabled leaves it on",
+    linked.length === 1 && linked[0].id === "completed-summary" && S.schemaFor(linked[0].setting) && typeof S.DEFAULTS[linked[0].setting] === "boolean" && !S.schemaFor("site.completed-summary") && S.siteEnabled("completed-summary") === true);
   check("v1.0.35: \"Mark the links added to the Temple menu\" is a plain switch, on by default, and a stored off stays off",
     S.schemaFor("temple.mark").type !== "select" && S.DEFAULTS["temple.mark"] === true && S.get("temple.mark") === true && S.normalize({ "temple.mark": false })["temple.mark"] === false && S.normalize({})["temple.mark"] === true);
   check("v1.0.27: \"rehearse only\" is an ADVANCED switch (a testing aid), hidden with the Temple group, under its old key, off by default — off is what makes a row's Extend link the real run",

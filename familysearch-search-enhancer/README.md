@@ -420,6 +420,46 @@ Everything is done with FamilySearch's own buttons in the tab you are looking at
 sends no request of its own. The steps of a run are kept in that tab only (`sessionStorage`) and are gone
 when the tab closes — nothing about reservations is saved by the extension.
 
+### Completed summary
+
+FamilySearch's **Temple › Completed** page lists the ordinances completed from your reservations, 50
+at a time, for about two years (or 3,000 ordinances, whichever comes first). With **Completed
+summary** switched on in the settings (Temple menu group; off by default while the feature is new),
+a panel above that list counts them, and the Temple menu gains a **Completed Summary** link right
+after FamilySearch's own **Completed**.
+
+- The panel starts as one line with FamilySearch's own totals and a **Load summary** button.
+- **Load summary** presses FamilySearch's own **Download List** button, so the page fetches the whole
+  list itself (about a second). FamilySearch's button normally also saves
+  `CompletedOrdinances.csv`; when the extension presses it, that file is **not** saved. Press
+  Download List yourself when you want the file.
+- The **Completed Summary** link in the Temple menu opens the Completed page and loads the summary
+  at once (if the list is already loaded in that tab, it only shows it).
+- The summary opens as charts:
+  - four figures: the whole list, the people helped (women and men), the current year so far and
+    the year before;
+  - the current year by ordinance, with last year's figure under each;
+  - **Month by month**: one stacked bar per month of the list, switchable between **By ordinance**
+    and **By gender**; hover a segment for its figure;
+  - **By gender**: ordinances for women, for men and for couples, and a row per ordinance with
+    women to the left and men to the right;
+  - **By temple**, **Where they lived** (the country of the event FamilySearch lists for each
+    person) and **When they were born** (by century).
+- **View as table** shows the same figures as a table with one row per year, quarter or month: the
+  six ordinances, the total, and Women, Men and Couples. **Copy the findings** there copies the
+  figures as text (no names, no person IDs) for a bug report.
+- A sealing to spouse is for a couple, so it is counted under Couples and never as a man or a
+  woman. Pink is always women, blue always men and violet couples; the ordinances have colors of
+  their own.
+- The first and the last period are usually partial, and say so. Ordinances older than the list
+  holds have left FamilySearch's list and cannot be counted.
+
+These are ordinances completed *from your reservations*. Names you shared with the temple are
+completed by others, so this is not a personal tally.
+
+The extension makes no request of its own for this: it reads what the page itself receives. Nothing
+is kept: the figures live in the open tab and are gone when it closes.
+
 ### The Labs person page
 
 FamilySearch's optional new person page (the Labs experiment with the "Opt-Out of Experiment"
@@ -462,6 +502,7 @@ in a new tab; that page says which version it describes.
 | **Temple menu** | Temple Opportunities · Family Ordinance Opportunities · Remaining Temple Ordinances · Families with Remaining Ordinances | That link is not added (for the last one, no banner on its page either) — handy should FamilySearch start offering one of these tools itself. The whole group is left out of the settings page when an open, signed-in FamilySearch tab shows no Temple menu (see below). |
 | | Mark the links added to the Temple menu | On: the extension's small icon follows each of the four added links and their tooltips end "Added by Search Enhancer for FamilySearch." Off: the four links look like FamilySearch's own. |
 | | Extend reservations (on unless you switch it off) · the window in which an extension is offered (7 to 90 days, 14 by default) | On: the days left on every row, and — for reservations expiring inside the window — the Extend link on My Reservations (see above). Off: nothing is added there. |
+| | Completed summary | Off by default while the feature is new. On: a summary panel above the list on Temple › Completed and a Completed Summary link in the Temple menu (see above). |
 | **Regional sites** | *Ancestry* — ancestry.com (default), ancestry.co.uk, .ca, .com.au, .de, .fr, .it, .se, .mx, or the library / FamilySearch Center editions; *FindMyPast* — findmypast.com (default), .co.uk, .ie, .com.au | Every Ancestry or Findmypast link **this extension builds** (the Newspapers menu's Findmypast entries included) opens on the chosen site — pick the one your subscription is on. The search grammar is the same on every regional site. FamilySearch's own *All Collections* entry still opens wherever FamilySearch sends it, and the *Ancestry Institution* menu always uses ancestryinstitution.com. |
 | **Advanced** (collapsed — click the title to show it) | Console diagnostics | On: the extension's `[FSSE]` messages appear in the DevTools console (filter by `FSSE`) — turn it on to paste the lines into a bug report, off again afterwards. |
 | | Simulate a FamilySearch Center | Off by default; for testing. On: stand-ins for the two rows FamilySearch lists only on a FamilySearch Center's network are added to Search Records, so the *Ancestry Institution ▸* and *MyHeritage Library Edition ▸* menus can be looked at anywhere. The stand-ins are copies of FamilySearch's own *Ancestry* / *MyHeritage* rows under the other name — the markup a center shows. Their searches open the institution sites, which let you in only at a center; the first entry (*All Collections*) opens the extension's own search there, since no FamilySearch link stands behind a stand-in. |
