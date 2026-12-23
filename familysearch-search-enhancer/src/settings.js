@@ -116,6 +116,7 @@
     // a "Completed Summary" link in the Temple menu). Off by default while it was being verified
     // (v1.0.41–44); ON by default since v1.0.45 (Kevin, 2026-12-22: "the default will be ON") — a
     // stored "off" stays off.
+    { key: "temple.reservations", group: "temple", label: "Reservations summary", hint: "On Temple › My Reservations, a summary of what you have reserved: ready now by ordinance and gender, when reservations expire, printed cards. Nothing is kept after the tab closes.", default: true },
     { key: "temple.completed", group: "temple", label: "Completed summary", hint: "On Temple › Completed, a summary of the ordinances completed from your reservations: charts by year, month, ordinance, gender and temple. Nothing is kept after the tab closes.", default: true },
     { key: "debug", group: "advanced", label: "Console diagnostics", hint: "Write the extension's [FSSE] messages to the DevTools console — for a bug report, filter the console by FSSE and paste the lines. Also shows a Copy the findings button in the Completed Summary's table view.", default: false },
     // v1.0.6 — the two center menus without the drive (Kevin, 2026-11-14); content.js / inject.js simulateCenterRows.

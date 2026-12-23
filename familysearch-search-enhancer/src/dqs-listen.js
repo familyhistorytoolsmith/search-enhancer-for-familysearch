@@ -168,6 +168,9 @@
     const id = str(r.id, r.personId, r.pid, p.id, p.personId);
     if (!id) return null;
     const out = { id: id.toUpperCase(), name: str(r.name, r.fullName, p.name, p.fullName), lifespan: str(r.lifespan, p.lifespan), ords: [] };
+    // v1.0.53 — the Reservations Summary counts women and men (the row's "gender": MALE / FEMALE).
+    const sex = str(r.gender, r.sex, p.gender, p.sex);
+    if (sex) out.sex = short(sex, 12);
     for (const k of Object.keys(r)) if (DATE_KEY_RE.test(k) && prim(r[k]) && r[k] != null) out[k] = r[k];
     // The row's own dates are empty for an alternate reservation (see slimOrd); its details hold them.
     const ralt = r.alternateReservationDetails;
@@ -195,6 +198,45 @@
       }
     }
     return out;
+  }
+  // v1.0.57 — one person, two rows in ONE response (Kevin's findings of 2026-12-22: 30 ids asked
+  // for, 31 rows returned). Seen at 1.0.57: one row held the relative's own sealing to parents
+  // (every other ordinance completed), the other a sealing to spouse
+  // he had shared with the temple (assigned to the temple, no expiry, every other ordinance "not
+  // applicable"). Until then the later row replaced the earlier one, so a reservation and its
+  // person went missing. The two are merged: of each ordinance the more telling version is kept
+  // (in progress over completed / requestable over "not applicable"; then the one with an expiry
+  // date, an alternate reservation, the one that can be unreserved), never both, so nothing is
+  // counted twice; the row's own fields come from the row that tells more.
+  const NOT_NEEDED_ST_RE = /^not(applicable|available|needed|required)$/i;
+  function ordRank(o) {
+    const st = String((o && o.status) || "").replace(/[^a-z]/gi, "");
+    const base = /inprogress/i.test(st) ? 2 : !st || NOT_NEEDED_ST_RE.test(st) ? 0 : 1;
+    const expiry = Object.keys(o || {}).some((k) => /expir/i.test(k) && o[k]);
+    return base * 10 + (expiry ? 4 : 0) + (o.alternate ? 2 : 0) + (o.canUnreserve ? 1 : 0);
+  }
+  function mergeRows(a, b) {
+    const total = (l) => l.reduce((t, o) => t + ordRank(o), 0);
+    const [lo, hi] = total(a.ords) > total(b.ords) ? [b, a] : [a, b]; // a tie: the later row leads
+    const out = Object.assign({}, lo, hi);
+    for (const k of Object.keys(lo)) if (out[k] === "" || out[k] == null) out[k] = lo[k];
+    out.ords = [];
+    const types = [];
+    for (const o of a.ords.concat(b.ords)) if (!types.includes(o.type)) types.push(o.type);
+    for (const t of types) {
+      const x = a.ords.filter((o) => o.type === t);
+      const y = b.ords.filter((o) => o.type === t);
+      if (x.length === y.length) x.forEach((o, i) => out.ords.push(ordRank(y[i]) >= ordRank(o) ? y[i] : o));
+      else out.ords.push(...(total(y) > total(x) || (total(y) === total(x) && y.length >= x.length) ? y : x));
+    }
+    return out;
+  }
+  // A row for the findings: what is still open, with its flags and dates — no name, no ID.
+  function sketchRow(s) {
+    const dates = (o) => Object.keys(o).filter((k) => DATE_KEY_RE.test(k) && o[k]).map((k) => k + "=" + short(String(o[k]), 24)).join(", ");
+    const open = s.ords.filter((o) => !/^completed$/i.test(o.status) && !NOT_NEEDED_ST_RE.test(String(o.status || "").replace(/[^a-z]/gi, "")));
+    const ords = open.map((o) => `${o.type} ${o.status || "(empty)"}${o.canUnreserve ? ", can be unreserved" : ""}${o.assignedToTemple ? ", assigned to the temple" : ""}${o.templeHeld ? ", first reservation the temple's" : ""}${o.alternate ? ", alternate reservation" : ""} [${dates(o) || "no dates"}]`);
+    return `${ords.join("; ") || "nothing open"} — row [${dates(s) || "no dates"}]`;
   }
   // The reservation rows of a response: a list whose entries carry ordinances — under `rows`, as
   // the response itself, under any other key, one level further down, or as the values of a map.
@@ -407,6 +449,8 @@
     const resCache = new Map(); // pid → slim row
     let resMine = null; // the ids of the user's own list (sharedWithTemple=false), null = not seen
     let resShape = "";
+    const resTwins = []; // v1.0.57 — a person with two rows in one response, described (no name, no ID)
+    let resCounts = null; // v1.0.53 — { used, limit } from the page's counts request (limit null = not found)
     let resSubscribed = false;
     const resTrace = new Map(); // "GET <masked address>" → { n, shape }
     function traceRequest(method, url) {
@@ -427,7 +471,9 @@
     const resState = () => ({
       rows: Array.from(resCache.values()),
       mine: resMine,
+      counts: resCounts,
       shape: resShape,
+      twins: resTwins.slice(),
       seen: Array.from(resTrace, ([k, v]) => `${k} ×${v.n}${v.shape ? " → " + v.shape : " → (response not read)"}`),
     });
     function postRes() {
@@ -560,6 +606,16 @@
           compCounts = { ordinances: json.completedOrdinances, persons: n(json.completedOrdinancePersons) };
           postComp();
         }
+        // v1.0.53 — how many reservations are in use and FamilySearch's limit, for the
+        // Reservations Summary. The limit's key is read by its ending (its exact name is not
+        // verified): the one that belongs to the count first, else any "...Limit".
+        const used = n(json.individualsAndFamiliesNotTempleShared);
+        if (used != null) {
+          const keys = Object.keys(json).filter((k) => /limit$/i.test(k) && n(json[k]) != null);
+          const key = keys.find((k) => /nottempleshared/i.test(k)) || (keys.length === 1 ? keys[0] : "");
+          resCounts = { used, limit: key ? json[key] : null };
+          postRes();
+        }
         return;
       }
       const lm = RES_LIST_RE.exec(u);
@@ -572,6 +628,7 @@
       const rows = rowsOf(json);
       if (!rows) return;
       let kept = 0;
+      const batch = new Map(); // this response's rows by person
       for (const r of rows) {
         const s = slimRow(r);
         if (!s) continue;
@@ -584,8 +641,13 @@
           for (const k of Object.keys(r)) if (!FIRST_RE.test(k)) first[k] = r[k];
           resShape = shapeOf(first, 3500, 3);
         }
-        resCache.delete(s.id);
-        resCache.set(s.id, s);
+        const twin = batch.get(s.id);
+        if (twin && resTwins.length < 6) resTwins.push(`earlier row: ${sketchRow(twin)} | later row: ${sketchRow(s)}`);
+        batch.set(s.id, twin ? mergeRows(twin, s) : s);
+      }
+      for (const [id, s] of batch) {
+        resCache.delete(id);
+        resCache.set(id, s);
         kept++;
       }
       if (!kept) return;
@@ -734,7 +796,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
+    module.exports = { SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, mergeRows, sketchRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
   } else if (typeof window !== "undefined") {
     install(window);
   }

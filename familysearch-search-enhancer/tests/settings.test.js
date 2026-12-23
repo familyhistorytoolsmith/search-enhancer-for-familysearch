@@ -84,7 +84,11 @@ function fakeChrome(seedSync, seedLocal) {
     S.schemaFor("temple.extendDays").choices.map((c) => c.value).join(",") === "7,14,21,30,60,90" &&
     S.normalize({ "temple.extendDays": "30", "temple.extend": 1 })["temple.extendDays"] === "30" && S.normalize({ "temple.extend": 1 })["temple.extend"] === true && S.normalize({ "temple.extendDays": "5" })["temple.extendDays"] === "14");
   check("v1.0.8 / v1.0.35: the Temple group still holds the four links first; the mark switch, then the aid's two entries follow them",
-    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.mark,temple.extend,temple.extendDays,temple.completed");
+    S.SCHEMA.filter((s) => s.group === "temple").map((s) => s.key).join(",") === "site.temple-opportunities,site.family-ordinance-opportunities,site.remaining-ordinances,site.family-remaining-ordinances,temple.mark,temple.extend,temple.extendDays,temple.reservations,temple.completed");
+  // v1.0.53 — the Reservations summary (reservations.js): its own switch beside the Completed one.
+  check("v1.0.53: the Reservations summary switch — Temple group, ON by default (a stored off stays off), nothing kept",
+    S.schemaFor("temple.reservations").group === "temple" && S.DEFAULTS["temple.reservations"] === true && S.get("temple.reservations") === true && S.normalize({ "temple.reservations": false })["temple.reservations"] === false &&
+    /Nothing is kept after the tab closes/.test(S.schemaFor("temple.reservations").hint) && /My Reservations/.test(S.schemaFor("temple.reservations").hint));
   // v1.0.41 — the Completed summary (completed.js): in the Temple group; off while it was being
   // verified, ON by default since v1.0.45 (Kevin: "the default will be ON").
   check("v1.0.45: the Completed summary switch — Temple group, ON by default (a stored off stays off), nothing said about storing",

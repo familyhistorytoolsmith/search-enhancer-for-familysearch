@@ -356,6 +356,15 @@
         console.warn("[FSSE] extend tick failed", err);
       }
     }
+    // v1.0.53: on Temple › My Reservations the "Reservations Summary" panel (reservations.js; its
+    // own settings switch, on by default; a no-op on every other page).
+    if (FSSE.reservations) {
+      try {
+        FSSE.reservations.tick();
+      } catch (err) {
+        console.warn("[FSSE] reservations tick failed", err);
+      }
+    }
     // v1.0.41: on Temple › Completed the "Completed summary" panel (completed.js; its own settings
     // switch, on by default since v1.0.45; a no-op on every other page).
     if (FSSE.completed) {

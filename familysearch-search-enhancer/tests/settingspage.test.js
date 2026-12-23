@@ -134,8 +134,8 @@ const others = (page) => page.sections().filter((s) => s.title !== "Temple menu"
     page.sections().map((s) => s.title).join("|"));
   check("page: nothing takes the group's place (no note, no link) and its switches stay in the page for Restore defaults",
     // v1.0.8 / v1.0.27: the four links + the "extend reservations" switch and the window select ("rehearse only" moved to Advanced)
-    // v1.0.35: + the "mark the added links" switch
-    page.doc.byId.groups.children.length === 8 && temple(page).sec.children.length === 3 && temple(page).sec.children[2].children.length === 8);
+    // v1.0.35: + the "mark the added links" switch; v1.0.53: + the "Reservations summary" switch
+    page.doc.byId.groups.children.length === 8 && temple(page).sec.children.length === 3 && temple(page).sec.children[2].children.length === 9);
   const advRows = (p) => { const d = p.sections().find((s) => s.title === "Advanced").sec.children[0]; return d.children[d.children.length - 1].children; };
   check("page, v1.0.27–28: the rehearsal switch and the demo switch are the last Advanced rows and are left out together with the Temple group; the other Advanced rows stay",
     advRows(page).length === 4 && /rehearse only/.test(advRows(page)[2].textContent) && advRows(page)[2].hidden === true && /Extend reservations: demo/.test(advRows(page)[3].textContent) && advRows(page)[3].hidden === true && advRows(page)[0].hidden === false && advRows(page)[1].hidden === false &&

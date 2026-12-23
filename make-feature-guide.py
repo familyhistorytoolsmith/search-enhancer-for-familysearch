@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.0.50"
+VERSION = "1.0.58"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -529,6 +529,24 @@ story += block(heading("Completed summary: the ordinances completed from your re
 story += figure("guide-completed-summary.png",
                 "The Completed Summary, opened with <i>Show</i>, here with sample figures: the headline numbers, the current year by ordinance, a bar "
                 "for every month, and <i>By Gender</i>.")   # the picture: make-completed-picture.js (invented rows)
+
+story += block(heading("Reservations summary: what you have reserved, and what is ready (church members only)"), [
+    "Above the list on <b>Temple › My Reservations</b>, a <b>Reservations Summary</b> line says how many ordinances you have "
+    "reserved and for how many people, how many can be done now, and how many people have a reservation about to expire. "
+    "Press <b>Show</b> for the charts.",
+    "The <b>charts</b>: <i>Ready for the Temple</i>, a row per ordinance with women to the left, men to the right and sealings "
+    "to spouse as couples (<i>Ready Now</i> or <i>All Reserved</i>); <i>When Reservations Expire</i>, a bar for every month, "
+    "red inside the next 14 days; printed family name cards, the years reserved, the centuries of birth, and how much of "
+    "FamilySearch’s reservation limit is in use. <b>View as table</b> gives the same figures per ordinance.",
+    "<i>Ready now</i> is the earliest ordinance a person still needs: a reserved endowment waits for the initiatory, a sealing "
+    "for the person’s other ordinances. It follows the status FamilySearch gives each ordinance, so treat a “ready” sealing "
+    "as likely, not certain. Ordinances you have shared with the temple are not counted.",
+    "It counts the list FamilySearch’s own page loads and keeps nothing. It is on unless you switch it off: "
+    "<i>Reservations summary</i> under <i>Temple menu</i> on the settings page.",
+])
+story += figure("guide-reservations-summary.png",
+                "The Reservations Summary, opened with <i>Show</i>, here with sample figures: the headline numbers, <i>Ready for the "
+                "Temple</i> by ordinance, and the months in which reservations expire.")   # the picture: make-reservations-picture.js (invented rows)
 
 story += section("Good to know")
 story += bullets([

@@ -420,6 +420,39 @@ Everything is done with FamilySearch's own buttons in the tab you are looking at
 sends no request of its own. The steps of a run are kept in that tab only (`sessionStorage`) and are gone
 when the tab closes — nothing about reservations is saved by the extension.
 
+### Reservations summary
+
+For signed-in church members, on **Temple › My Reservations**. On unless you switch it off in the
+settings (Temple menu › **Reservations summary**).
+
+- Above the list a panel titled **Reservations Summary** shows one line: how many ordinances you
+  have reserved for how many people, how many can be done now, and how many people have a
+  reservation expiring within the next 14 days (the window of the Extend aid above, set in the
+  settings). The charts open when you press **Show**; **Hide** folds them away again.
+- Nothing is loaded for it: My Reservations fetches its whole list by itself, and the summary is
+  worked out from that in the page. The extension sends no request of its own, presses nothing,
+  and keeps nothing — not even for the tab. It holds counts only: no names, no FamilySearch IDs.
+- The charts:
+  - four figures: **Reserved**, **Ready Now**, **Expiring Within 14 Days** and the
+    **Reservation Limit** (how many of FamilySearch's reservations are in use);
+  - **Ready for the Temple**: a row per ordinance with women to the left and men to the right,
+    sealings to spouse as couples, switchable between **Ready Now** and **All Reserved**;
+  - **When Reservations Expire**: one bar per month, counting people by the month their earliest
+    reservation expires, with those already past their date first; what falls inside the window
+    is red;
+  - **Family Name Cards** (printed or not), **Reserved In** (by the year reserved) and
+    **When They Were Born** (by century, from the life span FamilySearch shows; a person with
+    only a year of death is estimated, and the card says how many).
+- **View as table** gives a row per ordinance: Reserved, Ready Now, Waiting, Women, Men, Couples,
+  Printed and Expiring.
+- **Reserved** means what you can unreserve yourself; an ordinance you have shared with the
+  temple is not counted.
+- **Ready now** is the earliest ordinance a person still needs: in the order baptism,
+  confirmation, initiatory, endowment, a reserved ordinance is ready when every earlier one is
+  completed or not needed, and a sealing is ready once all four are. The rest is **waiting**.
+  This is worked out from the status FamilySearch gives each ordinance; it does not know about
+  the spouse's or the parents' ordinances, so treat a "ready" sealing as likely, not certain.
+
 ### Completed summary
 
 FamilySearch's **Temple › Completed** page lists the ordinances completed from your reservations, 50
@@ -519,6 +552,7 @@ in a new tab; that page says which version it describes.
 | **Temple menu** | Temple Opportunities · Family Ordinance Opportunities · Remaining Temple Ordinances · Families with Remaining Ordinances | That link is not added (for the last one, no banner on its page either) — handy should FamilySearch start offering one of these tools itself. The whole group is left out of the settings page when an open, signed-in FamilySearch tab shows no Temple menu (see below). |
 | | Mark the links added to the Temple menu | On: the extension's small icon follows each of the four added links and their tooltips end "Added by Search Enhancer for FamilySearch." Off: the four links look like FamilySearch's own. |
 | | Extend reservations (on unless you switch it off) · the window in which an extension is offered (7 to 90 days, 14 by default) | On: the days left on every row, and — for reservations expiring inside the window — the Extend link on My Reservations (see above). Off: nothing is added there. |
+| | Reservations summary | On unless you switch it off: a summary panel above the list on Temple › My Reservations (see above). |
 | | Completed summary | On unless you switch it off: a summary panel above the list on Temple › Completed (see above). |
 | **Regional sites** | *Ancestry* — ancestry.com (default), ancestry.co.uk, .ca, .com.au, .de, .fr, .it, .se, .mx, or the library / FamilySearch Center editions; *FindMyPast* — findmypast.com (default), .co.uk, .ie, .com.au | Every Ancestry or Findmypast link **this extension builds** (the Newspapers menu's Findmypast entries included) opens on the chosen site — pick the one your subscription is on. The search grammar is the same on every regional site. FamilySearch's own *All Collections* entry still opens wherever FamilySearch sends it, and the *Ancestry Institution* menu always uses ancestryinstitution.com. |
 | **Advanced** (collapsed — click the title to show it) | Console diagnostics | On: the extension's `[FSSE]` messages appear in the DevTools console (filter by `FSSE`) — turn it on to paste the lines into a bug report, off again afterwards. While it is on, the Completed Summary's table view also shows its **Copy the findings** button. |

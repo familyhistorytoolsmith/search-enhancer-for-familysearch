@@ -71,8 +71,11 @@
   const MON = MONTHS.map((m) => m.slice(0, 3));
   const QUARTERS = ["Jan to Mar", "Apr to Jun", "Jul to Sep", "Oct to Dec"];
 
+  // The look shared with the Reservations Summary (panel.js, loaded before this file; node: required).
+  const P = FSSE.panel || (typeof require === "function" ? require("./panel.js") : null);
+  const { INK, MUTED, LINE, FS_TEAL, RADIUS, NEUTRAL, GENDER, CARD, SMALL, NUM, fmt, el, add, heading, dot, pctOf, couplesText, foldOf, yearOf, centuryOfYear } = P;
+
   const log = (...a) => FSSE.log && FSSE.log("completed:", ...a);
-  const fmt = (n) => Number(n || 0).toLocaleString("en-US");
   const typeIndex = (t) => {
     const k = String(t || "").toLowerCase().replace(/[^a-z]/g, "");
     return TYPES.findIndex((x) => x.key === k);
@@ -167,11 +170,6 @@
     return "?";
   }
   // "1800s" from the year in an event date ("15 October 1878", "about 1765", "Sep 1886").
-  function yearOf(dateText) {
-    const m = /(1[0-9]\d\d|20[0-2]\d)/.exec(String(dateText || ""));
-    return m ? +m[1] : 0;
-  }
-  const centuryOfYear = (y) => (!y ? "" : y < 1700 ? "Before 1700" : Math.floor(y / 100) * 100 + "s");
   const centuryOf = (dateText) => centuryOfYear(yearOf(dateText));
   // A person with no birth or christening date (FamilySearch lists a sealing to spouse under the
   // marriage) still has a century worth a guess (Kevin, 2026-12-22: "if a marriage occurred in
@@ -467,13 +465,6 @@
     }
   }
   const isDisabled = (n) => !!n && (n.disabled === true || (n.getAttribute && (n.getAttribute("aria-disabled") === "true" || n.getAttribute("disabled") != null)));
-  function el(tag, css, text, attrs) {
-    const n = document.createElement(tag);
-    if (css) n.style.cssText = css;
-    if (text != null) n.textContent = text;
-    for (const k of Object.keys(attrs || {})) n.setAttribute(k, attrs[k]);
-    return n;
-  }
   // FamilySearch's own Download List button: by its marker, else by what it says.
   function findDownload() {
     const byId = all(`[data-testid="${DOWNLOAD_ID}"]`).filter((n) => !ours(n));
@@ -515,29 +506,18 @@
   }
 
   // ---- the panel --------------------------------------------------------------------------
-  const INK = "#191919";
-  const MUTED = "#666666";
-  const LINE = "#e7e7e7";
   // v1.0.48 (Kevin: "Have the button shape and color match that of the existing FamilySearch
   // buttons"): measured on his screenshot of the Completed page — PRINT is filled #066f90 with
   // white capitals and a soft shadow, DOWNLOAD LIST and OPTIONS are white with a 1 px #066f90
   // line and #066f90 capitals; all 40 px high, 16 px type, 4 px corners. The type face is read
   // off FamilySearch's own button when it is there (fsFont). The list's card has SQUARE
   // corners, and so have this panel and its cards ("match the border corner rounding").
-  const FS_TEAL = "#066f90";
-  const RADIUS = "0";
-  const BTN_BASE = "box-sizing:border-box;font-size:16px;font-weight:400;line-height:1;min-height:40px;padding:0 16px;border-radius:4px;border:1px solid " + FS_TEAL + ";cursor:pointer;text-transform:uppercase;white-space:nowrap;";
-  const btnLook = (filled) => BTN_BASE + "font-family:" + fsFont() + ";" + (filled ? "background:" + FS_TEAL + ";color:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.35);" : "background:#ffffff;color:" + FS_TEAL + ";");
+  // (the constants and the builders are in panel.js since v1.0.53)
+  const btnLook = (filled) => P.btnLook(filled, fsFont());
   // The type face of FamilySearch's own Download List button (kept once found); else the panel's.
   function fsFont() {
     if (state.font) return state.font;
-    let fam = "";
-    try {
-      const dl = findDownload();
-      if (dl && typeof getComputedStyle === "function") fam = String(getComputedStyle(dl).fontFamily || "").replace(/[;{}<>]/g, "").trim();
-    } catch (_) {
-      fam = "";
-    }
+    const fam = P.fontOf(findDownload());
     if (fam) state.font = fam;
     return fam || "inherit";
   }
@@ -814,36 +794,14 @@
   // apart (was 9.4, Baptism against Sealing to Parents) and 8.5 under red-green color blindness
   // (was 3.6). v1.0.42–43: #f47230 #00b894 #f2a600 #008a17 #ec4647 #6a4ce2.
   const COLORS = ["#f47230", "#4fd1c5", "#f5cc3d", "#1f7a3a", "#7a1f2b", "#6a4ce2"];
-  const GENDER = { women: "#ee7fac", men: "#257de0", couples: "#6a4ce2", unstated: "#9a9a9a" };
-  const NEUTRAL = "#5b6b7c";
-  const CARD = "box-sizing:border-box;background:#ffffff;border:1px solid " + LINE + ";border-radius:" + RADIUS + ";";
-  const SMALL = "font-size:12px;color:" + MUTED + ";";
-  const NUM = "font-variant-numeric:tabular-nums;";
   const PLOT_H = 220;
-  const heading = (text) => el("div", "font-size:15px;font-weight:700;", text, { role: "heading", "aria-level": "3" });
   // Headings and switch options are in Title Case, as FamilySearch cases the entries of its own
   // pages (Kevin, v1.0.48 for the panel's title, v1.0.50 for "By Year / By Quarter / By Month").
-  const dot = (color) => el("span", "flex:none;width:10px;height:10px;border-radius:3px;background:" + color + ";");
-  const pctOf = (n, max, full) => (n > 0 && max > 0 ? Math.max(1, Math.round((n / max) * full)) : 0) + "%";
-  const couplesText = (n) => fmt(n) + (n === 1 ? " couple" : " couples");
-  function add(parent, ...kids) {
-    for (const k of kids) if (k) parent.appendChild(k);
-    return parent;
-  }
   // A two- or three-way switch; the one that is on is dark.
-  function segOf(options, current, prefix, pick) {
-    const seg = el("div", "display:flex;border:1px solid " + FS_TEAL + ";border-radius:4px;overflow:hidden;");
-    for (const [id, label] of options) {
-      const on = current === id;
-      const btn = el("button", "font:inherit;font-size:13px;min-height:32px;padding:0 12px;border:0;cursor:pointer;background:" + (on ? FS_TEAL : "#ffffff") + ";color:" + (on ? "#ffffff" : FS_TEAL) + ";", label, { type: "button", "aria-pressed": String(on), [ATTR]: prefix + id });
-      btn.addEventListener("click", () => {
-        pick(id);
-        sync();
-      });
-      seg.appendChild(btn);
-    }
-    return seg;
-  }
+  const segOf = (options, current, prefix, pick) => P.segOf(ATTR, options, current, prefix, (id) => {
+    pick(id);
+    sync();
+  });
   // The calendar years of the list, newest first, each with whether it is still running or
   // began after 1 January (the list's first year usually did).
   function yearsOf(sum) {
@@ -960,65 +918,26 @@
     const left = el("div", "flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:10px;");
     add(left, add(el("div"), heading("By Gender"), el("div", SMALL + "margin-top:2px;", "Ordinances completed, whole list")), nums);
     add(left, el("div", SMALL, "A sealing to spouse is for a couple, so it is counted apart from women and men." + (a.sexUnknown ? " " + fmt(a.sexUnknown) + " with no sex stated " + (a.sexUnknown === 1 ? "is" : "are") + " in neither." : "")));
-    const right = el("div", "flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:9px;");
-    add(right, add(el("div", "display:flex;font-size:12px;font-weight:600;color:" + MUTED + ";"), el("span", "flex:1 1 0;text-align:right;", "Women"), el("span", "flex:none;width:160px;"), el("span", "flex:1 1 0;", "Men")));
-    const max = Math.max(1, a.couples, ...a.womenBy.slice(0, SS), ...a.menBy.slice(0, SS));
+    const scale = Math.max(1, a.couples, ...a.womenBy.slice(0, SS), ...a.menBy.slice(0, SS));
+    const rows = [];
     for (let i = TYPES.length - 1; i >= 0; i--) {
-      const couple = i === SS;
-      const w = couple ? a.couples : a.womenBy[i];
-      const m = couple ? a.couples : a.menBy[i];
-      const tip = couple ? TYPES[i].name + ": " + couplesText(a.couples) + ", one woman and one man each" : TYPES[i].name + ": " + fmt(w) + " for women, " + fmt(m) + " for men";
-      const row = el("div", "display:flex;align-items:center;font-size:13px;", null, { [ATTR]: "sexrow", title: tip });
-      const l = el("div", "flex:1 1 0;min-width:0;display:flex;justify-content:flex-end;align-items:center;gap:8px;");
-      add(l, couple ? null : el("strong", "font-weight:700;" + NUM, fmt(w)), el("span", "flex:none;height:14px;width:" + pctOf(w, max, 70) + ";background:" + (couple ? GENDER.couples : GENDER.women) + ";border-radius:4px 0 0 4px;"));
-      const rgt = el("div", "flex:1 1 0;min-width:0;display:flex;align-items:center;gap:8px;");
-      add(rgt, el("span", "flex:none;height:14px;width:" + pctOf(m, max, 70) + ";background:" + (couple ? GENDER.couples : GENDER.men) + ";border-radius:0 4px 4px 0;"), el("strong", "font-weight:700;white-space:nowrap;" + NUM, couple ? couplesText(a.couples) : fmt(m)));
-      right.appendChild(add(row, l, el("div", "flex:none;width:160px;text-align:center;", TYPES[i].name), rgt));
+      if (i === SS) rows.push({ name: TYPES[i].name, couples: a.couples, scale, tip: TYPES[i].name + ": " + couplesText(a.couples) + ", one woman and one man each" });
+      else rows.push({ name: TYPES[i].name, women: a.womenBy[i], men: a.menBy[i], scale, tip: TYPES[i].name + ": " + fmt(a.womenBy[i]) + " for women, " + fmt(a.menBy[i]) + " for men" });
     }
+    const right = P.sexRows(ATTR, rows);
     return add(card, left, right);
   }
   // A ranked list as thin bars, the largest full width.
-  // `fold` (from foldOf): the smaller entries are one closing line, "6 other temples ▸", that opens
-  // the whole list in place (Kevin, 2026-12-22: "Is it possible to help resolve the full list of
-  // temples … Could this be a drop down list of temples or something similar?"); "Show fewer"
-  // folds it again. `tail`: entries that always close the list; `note`: a small line under it.
-  const LINK = "font:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:left;color:" + FS_TEAL + ";";
+  // A ranked list as thin bars (panel.js); a long one folds its smaller entries into one line
+  // that opens in place — which card is open is kept in state.more.
   function listCard(title, sub, items, attr, opt) {
-    const o = opt || {};
-    const fold = o.fold && o.fold.rest.length ? o.fold : null;
-    const open = !!(fold && state.more[attr]);
-    const card = el("div", CARD + "flex:1 1 260px;min-width:0;padding:18px 20px;display:flex;flex-direction:column;gap:12px;", null, { [ATTR]: attr });
-    add(card, add(el("div"), heading(title), el("div", SMALL + "margin-top:2px;", sub)));
-    const flip = (on) => () => {
-      state.more[attr] = on;
-      sync();
-    };
-    const shown = items.concat(open ? fold.rest : []);
-    const folded = fold && !open ? [{ name: fold.label, n: fold.rest.reduce((t, x) => t + x.n, 0), more: true }] : [];
-    const all = shown.concat(folded, o.tail || []);
-    const max = Math.max(1, ...all.map((x) => x.n));
-    for (const it of all) {
-      let name = el("span", "min-width:0;", it.name);
-      if (it.more) {
-        name = el("button", LINK + "min-width:0;", it.name + " ▸", { type: "button", "aria-expanded": "false", title: "Show all of them", [ATTR]: attr + "-more" });
-        name.addEventListener("click", flip(true));
-      }
-      const line = add(el("div", "display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;"), name, el("strong", "font-weight:700;" + NUM, fmt(it.n)));
-      card.appendChild(add(el("div", "display:flex;flex-direction:column;gap:5px;", null, { [ATTR]: "item" }), line, el("div", "height:8px;width:" + pctOf(it.n, max, 100) + ";background:" + NEUTRAL + ";border-radius:0 4px 4px 0;")));
-    }
-    if (open) {
-      const less = el("button", LINK + "font-size:13px;align-self:flex-start;", "Show fewer ▴", { type: "button", "aria-expanded": "true", [ATTR]: attr + "-less" });
-      less.addEventListener("click", flip(false));
-      card.appendChild(less);
-    }
-    if (o.note) card.appendChild(el("div", SMALL, o.note, { [ATTR]: attr + "-note" }));
-    return card;
-  }
-  // The first few of a ranked list; the rest is kept apart for the closing line (one extra entry
-  // is simply shown).
-  function foldOf(list, keep, label) {
-    if (list.length <= keep + 1) return { top: list, rest: [], label: "" };
-    return { top: list.slice(0, keep), rest: list.slice(keep), label: label(list.length - keep) };
+    return P.listCard(ATTR, title, sub, items, attr, Object.assign({}, opt || {}, {
+      open: !!state.more[attr],
+      onFlip: (on) => {
+        state.more[attr] = on;
+        sync();
+      },
+    }));
   }
   function chartsOf(sum) {
     const box = el("div", "display:flex;flex-direction:column;gap:14px;", null, { [ATTR]: "charts" });
@@ -1071,7 +990,7 @@
     const got = have();
     const shown = got && state.open;
     const charts = shown && state.view !== "table";
-    const p = el("section", "box-sizing:border-box;margin:12px 0 16px;padding:16px 20px;background:" + (charts ? "#f7f7f7" : "#ffffff") + ";border:1px solid " + LINE + ";border-radius:" + RADIUS + ";font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;color:" + INK + ";display:flex;flex-direction:column;gap:14px;scroll-margin-top:96px;", null, { [ATTR]: "panel" });
+    const p = el("section", "box-sizing:border-box;margin:12px 0 16px;padding:16px 20px;background:" + (charts ? "#f7f7f7" : "#ffffff") + ";border:1px solid " + LINE + ";border-radius:" + RADIUS + ";font-family:" + P.PANEL_FONT + ";color:" + INK + ";display:flex;flex-direction:column;gap:14px;scroll-margin-top:96px;", null, { [ATTR]: "panel" });
     const top = el("div", "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;");
     const left = el("div", "flex:1 1 320px;min-width:0;");
     add(left, el("div", "font-size:17px;font-weight:700;", "Completed Summary", { [ATTR]: "title" }), el("div", "font-size:13px;color:" + MUTED + ";margin-top:2px;", headline(), { [ATTR]: "headline" }));
