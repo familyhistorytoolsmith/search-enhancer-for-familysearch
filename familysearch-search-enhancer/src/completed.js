@@ -51,6 +51,7 @@
   const AUTO_WAIT_MS = 20000; // how long a visit waits for FamilySearch's Download List button
   const KEPT_KEY = "fsse.completed.kept"; // this tab's sessionStorage
   const KEPT_TTL_MS = 12 * 60 * 60 * 1000;
+  const KEPT_V = 2; // 2 (v1.0.52): the centuries hold the estimates — figures kept by an older build are dropped
   const KEPT_WAIT_MS = 3000; // how long a visit waits for FamilySearch's own counts before loading afresh
   const CSV_RE = /^CompletedOrdinances.*\.csv$/i; // the file name FamilySearch's Download List saves under
   const CSV_GRACE_MS = 3000; // its save follows the last response at once; after this it is not ours to hold
@@ -166,11 +167,24 @@
     return "?";
   }
   // "1800s" from the year in an event date ("15 October 1878", "about 1765", "Sep 1886").
-  function centuryOf(dateText) {
+  function yearOf(dateText) {
     const m = /(1[0-9]\d\d|20[0-2]\d)/.exec(String(dateText || ""));
-    if (!m) return "";
-    const y = +m[1];
-    return y < 1700 ? "Before 1700" : Math.floor(y / 100) * 100 + "s";
+    return m ? +m[1] : 0;
+  }
+  const centuryOfYear = (y) => (!y ? "" : y < 1700 ? "Before 1700" : Math.floor(y / 100) * 100 + "s");
+  const centuryOf = (dateText) => centuryOfYear(yearOf(dateText));
+  // A person with no birth or christening date (FamilySearch lists a sealing to spouse under the
+  // marriage) still has a century worth a guess (Kevin, 2026-12-22: "if a marriage occurred in
+  // 1810, could we infer the couple were born in the 1700s? … This could be wrong in some cases,
+  // but would not be a serious error"): the usual age at the event is taken off its year. The
+  // lower `rank` is the better guess; the card says how many were estimated.
+  function birthGuess(q) {
+    const y = q ? yearOf(q.date) : 0;
+    if (!y) return null;
+    const t = String(q.type || "");
+    if (/marr/i.test(t)) return { year: y - 25, rank: 1 };
+    if (/death|burial|buried|cremat|probate|obit/i.test(t)) return { year: y - 60, rank: 3 };
+    return { year: y - 30, rank: 2 };
   }
 
   // ---- the summary (pure) -----------------------------------------------------------------
@@ -216,11 +230,17 @@
       temples.set(r.temple || "Not stated", (temples.get(r.temple || "Not stated") || 0) + 1);
       if (r.pid) {
         let p = people.get(r.pid);
-        if (!p) people.set(r.pid, (p = { sex: "", birth: null, other: null }));
+        if (!p) people.set(r.pid, (p = { sex: "", birth: null, other: null, born: 0, guess: null }));
         if (sex) p.sex = sex;
         if (r.q && (r.q.place || r.q.date)) {
-          if (/birth|christ|bapt/i.test(r.q.type || "")) p.birth = p.birth && p.birth.place ? p.birth : r.q;
-          else p.other = p.other && p.other.place ? p.other : r.q;
+          if (/birth|christ|bapt/i.test(r.q.type || "")) {
+            p.birth = p.birth && p.birth.place ? p.birth : r.q;
+            p.born = p.born || yearOf(r.q.date);
+          } else {
+            p.other = p.other && p.other.place ? p.other : r.q;
+            const g = birthGuess(r.q);
+            if (g && (!p.guess || g.rank < p.guess.rank)) p.guess = g;
+          }
         }
       }
       const d = rowDate(r);
@@ -247,24 +267,35 @@
       }
     }
     // Where and when they lived: one answer per person, from the Birth or Christening event when
-    // FamilySearch lists one, else from the other event's place (never its date).
+    // FamilySearch lists one, else from the other event: its place as it is, its date as an
+    // estimate of the birth year (birthGuess).
     const countries = new Map();
     const centuries = new Map();
     const unplaced = new Map();
+    let estimated = 0;
     const sexes = { women: 0, men: 0, unknown: 0 };
     for (const p of people.values()) {
       if (p.sex === "F") sexes.women++;
       else if (p.sex === "M") sexes.men++;
       else sexes.unknown++;
-      const q = (p.birth && p.birth.place ? p.birth : null) || p.other || p.birth;
+      let q = (p.birth && p.birth.place ? p.birth : null) || p.other || p.birth;
       let c = q ? countryOf(q.place) : "";
+      // A birth place that is not recognised: the other event's country stands in when it is.
+      if (c === "?" && p.other && p.other !== q && p.other.place) {
+        const c2 = countryOf(p.other.place);
+        if (c2 && c2 !== "?") c = c2;
+      }
       if (c === "?") {
         const last = String(q.place).split(",").pop().trim();
         unplaced.set(last, (unplaced.get(last) || 0) + 1);
         c = "Other";
       }
       countries.set(c || "Not stated", (countries.get(c || "Not stated") || 0) + 1);
-      const cen = p.birth ? centuryOf(p.birth.date) : "";
+      let cen = centuryOfYear(p.born);
+      if (!cen && p.guess) {
+        cen = centuryOfYear(p.guess.year);
+        estimated++;
+      }
       centuries.set(cen || "Not stated", (centuries.get(cen || "Not stated") || 0) + 1);
     }
     return {
@@ -280,6 +311,7 @@
       temples: ranked(temples),
       countries: ranked(countries),
       centuries: ranked(centuries),
+      estimated, // people whose century is an estimate from a marriage or other event date
       unplaced: ranked(unplaced),
       sexes,
       dates,
@@ -322,6 +354,7 @@
     pinged: false, wasOn: false, open: false, period: "year", message: "",
     view: "charts", // "charts" | "table"
     mode: "type", // the month chart: "type" (by ordinance) | "sex" (by gender)
+    more: {}, // a list card shown in full: { temples: true, countries: true }
     auto: null, // { at, kept } — a visit to the page: show the kept figures, or load as soon as FamilySearch's button is ready
     autoLoad: true, // false (the tests' manual walk): a visit loads nothing by itself
     visit: false, // on the Completed page since the last tick
@@ -621,7 +654,7 @@
     const c = state.counts;
     if (!st || !c || c.ordinances == null || !state.user || !loadedAll() || state.rows.length !== c.ordinances) return false;
     try {
-      const rec = { v: 1, at: nowMs(), user: state.user, ordinances: c.ordinances, persons: c.persons, heads: state.heads || {}, sum: summary() };
+      const rec = { v: KEPT_V, at: nowMs(), user: state.user, ordinances: c.ordinances, persons: c.persons, heads: state.heads || {}, sum: summary() };
       st.setItem(KEPT_KEY, JSON.stringify(rec, (k, v) => (v instanceof Set ? undefined : v))); // the Sets hold person IDs: left out
       return true;
     } catch (_) {
@@ -635,7 +668,7 @@
       const rec = JSON.parse(st.getItem(KEPT_KEY) || "null");
       if (!rec) return null;
       const age = nowMs() - rec.at;
-      if (rec.v !== 1 || !rec.user || !rec.sum || !Array.isArray(rec.sum.months) || !(age >= 0 && age <= KEPT_TTL_MS)) {
+      if (rec.v !== KEPT_V || !rec.user || !rec.sum || !Array.isArray(rec.sum.months) || !(age >= 0 && age <= KEPT_TTL_MS)) {
         st.removeItem(KEPT_KEY);
         return null;
       }
@@ -945,36 +978,67 @@
     return add(card, left, right);
   }
   // A ranked list as thin bars, the largest full width.
-  function listCard(title, sub, items, attr) {
+  // `fold` (from foldOf): the smaller entries are one closing line, "6 other temples ▸", that opens
+  // the whole list in place (Kevin, 2026-12-22: "Is it possible to help resolve the full list of
+  // temples … Could this be a drop down list of temples or something similar?"); "Show fewer"
+  // folds it again. `tail`: entries that always close the list; `note`: a small line under it.
+  const LINK = "font:inherit;border:0;background:none;padding:0;margin:0;cursor:pointer;text-align:left;color:" + FS_TEAL + ";";
+  function listCard(title, sub, items, attr, opt) {
+    const o = opt || {};
+    const fold = o.fold && o.fold.rest.length ? o.fold : null;
+    const open = !!(fold && state.more[attr]);
     const card = el("div", CARD + "flex:1 1 260px;min-width:0;padding:18px 20px;display:flex;flex-direction:column;gap:12px;", null, { [ATTR]: attr });
     add(card, add(el("div"), heading(title), el("div", SMALL + "margin-top:2px;", sub)));
-    const max = Math.max(1, ...items.map((x) => x.n));
-    for (const it of items) {
-      const line = add(el("div", "display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;"), el("span", "min-width:0;", it.name), el("strong", "font-weight:700;" + NUM, fmt(it.n)));
+    const flip = (on) => () => {
+      state.more[attr] = on;
+      sync();
+    };
+    const shown = items.concat(open ? fold.rest : []);
+    const folded = fold && !open ? [{ name: fold.label, n: fold.rest.reduce((t, x) => t + x.n, 0), more: true }] : [];
+    const all = shown.concat(folded, o.tail || []);
+    const max = Math.max(1, ...all.map((x) => x.n));
+    for (const it of all) {
+      let name = el("span", "min-width:0;", it.name);
+      if (it.more) {
+        name = el("button", LINK + "min-width:0;", it.name + " ▸", { type: "button", "aria-expanded": "false", title: "Show all of them", [ATTR]: attr + "-more" });
+        name.addEventListener("click", flip(true));
+      }
+      const line = add(el("div", "display:flex;justify-content:space-between;align-items:baseline;gap:12px;font-size:13px;"), name, el("strong", "font-weight:700;" + NUM, fmt(it.n)));
       card.appendChild(add(el("div", "display:flex;flex-direction:column;gap:5px;", null, { [ATTR]: "item" }), line, el("div", "height:8px;width:" + pctOf(it.n, max, 100) + ";background:" + NEUTRAL + ";border-radius:0 4px 4px 0;")));
     }
+    if (open) {
+      const less = el("button", LINK + "font-size:13px;align-self:flex-start;", "Show fewer ▴", { type: "button", "aria-expanded": "true", [ATTR]: attr + "-less" });
+      less.addEventListener("click", flip(false));
+      card.appendChild(less);
+    }
+    if (o.note) card.appendChild(el("div", SMALL, o.note, { [ATTR]: attr + "-note" }));
     return card;
   }
-  // The first few of a ranked list, the rest folded into one closing line.
-  function topOf(list, keep, restName) {
-    if (list.length <= keep + 1) return list;
-    const rest = list.slice(keep);
-    return list.slice(0, keep).concat([{ name: restName(rest.length), n: rest.reduce((t, x) => t + x.n, 0) }]);
+  // The first few of a ranked list; the rest is kept apart for the closing line (one extra entry
+  // is simply shown).
+  function foldOf(list, keep, label) {
+    if (list.length <= keep + 1) return { top: list, rest: [], label: "" };
+    return { top: list.slice(0, keep), rest: list.slice(keep), label: label(list.length - keep) };
   }
   function chartsOf(sum) {
     const box = el("div", "display:flex;flex-direction:column;gap:14px;", null, { [ATTR]: "charts" });
     const ys = yearsOf(sum);
     add(box, tilesOf(sum, ys), ys.length ? byTypeOf(ys) : null, sum.months.length ? monthsOf(sum) : null, genderOf(sum));
-    const named = sum.countries.filter((x) => !LAST[x.name]);
-    const unnamed = sum.countries.filter((x) => LAST[x.name]).concat(named.slice(6)).reduce((t, x) => t + x.n, 0);
-    const places = named.slice(0, 6).concat(unnamed ? [{ name: "Other or not stated", n: unnamed }] : []);
-    const temples = topOf(sum.temples, 6, (k) => k + " other temples");
+    // Countries: the named ones fold like the temples ("6 other countries ▸"); a place that names
+    // no country we know, or no place at all, is the one closing line that cannot be opened.
+    const named = foldOf(sum.countries.filter((x) => !LAST[x.name]), 6, (k) => k + " other countries");
+    const other = (sum.countries.find((x) => x.name === "Other") || { n: 0 }).n;
+    const none = (sum.countries.find((x) => x.name === "Not stated") || { n: 0 }).n;
+    const unnamed = other + none ? [{ name: !other ? "Not stated" : !none ? "Other places" : "Other or not stated", n: other + none }] : [];
+    const temples = foldOf(sum.temples, 6, (k) => k + " other temples");
     const trio = el("div", "display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;");
-    add(trio, listCard("By Temple", "Ordinances, " + fmt(sum.temples.length) + (sum.temples.length === 1 ? " temple" : " temples"), temples, "temples"));
-    add(trio, listCard("Where They Lived", "People, by the country of the event FamilySearch lists", places, "countries"));
+    add(trio, listCard("By Temple", "Ordinances, " + fmt(sum.temples.length) + (sum.temples.length === 1 ? " temple" : " temples"), temples.top, "temples", { fold: temples }));
+    add(trio, listCard("Where They Lived", "People, by the country of the event FamilySearch lists", named.top, "countries", { fold: named, tail: unnamed }));
     // Centuries read in time order, not by size ("Before 1700" first, "Not stated" last).
     const when = (x) => (x.name === "Not stated" ? 9999 : parseInt(x.name, 10) || 0);
-    add(trio, listCard("When They Were Born", "People, by century", sum.centuries.slice().sort((x, y) => when(x) - when(y)), "centuries"));
+    const est = sum.estimated || 0;
+    const estNote = est ? fmt(est) + (est === 1 ? " is" : " are") + " estimated from a marriage or other event date." : "";
+    add(trio, listCard("When They Were Born", "People, by century", sum.centuries.slice().sort((x, y) => when(x) - when(y)), "centuries", { note: estNote }));
     return add(box, trio);
   }
 
@@ -1084,7 +1148,7 @@
     checkPress();
     const p = state.press;
     fsFont();
-    const sig = [state.font || "", diag(), state.rows.length, state.responses, state.counts ? state.counts.ordinances + "/" + state.counts.persons : "", state.open, state.view, state.mode, state.period, state.message, state.kept ? state.kept.at : 0, p ? [p.done, p.timedOut, p.at].join(":") : "", state.pending].join("|");
+    const sig = [state.font || "", diag(), state.rows.length, state.responses, state.counts ? state.counts.ordinances + "/" + state.counts.persons : "", state.open, state.view, state.mode, Object.keys(state.more).filter((k) => state.more[k]).join(","), state.period, state.message, state.kept ? state.kept.at : 0, p ? [p.done, p.timedOut, p.at].join(":") : "", state.pending].join("|");
     const existing = all(`[${ATTR}="panel"]`);
     const placed = existing.length === 1 && (anchor.where === "afterend" ? anchor.node.nextElementSibling === existing[0] : existing[0].nextElementSibling === anchor.node);
     if (placed && sig === state.sig) return;
@@ -1123,7 +1187,7 @@
     L.push("by temple: " + sum.temples.map((x) => `${x.name} ${x.n}`).join(", "));
     L.push("people by country: " + sum.countries.map((x) => `${x.name} ${x.n}`).join(", "));
     if (sum.unplaced.length) L.push("places not recognised (their last part): " + sum.unplaced.slice(0, 25).map((x) => `${x.name} ×${x.n}`).join(", "));
-    L.push("people by birth century: " + sum.centuries.map((x) => `${x.name} ${x.n}`).join(", "));
+    L.push("people by birth century: " + sum.centuries.map((x) => `${x.name} ${x.n}`).join(", ") + `; estimated from a marriage or other event date: ${sum.estimated || 0}`);
     L.push("");
     L.push("requests of the page that were heard:");
     for (const s of state.seen) L.push("  " + s);
@@ -1213,7 +1277,7 @@
 
   FSSE.completed = {
     ATTR, TYPES, DOWNLOAD_ID, QUIET_MS, LOAD_TIMEOUT_MS, typeIndex, sexOf, parseDateText, parseDateRaw, rowDate, countryOf, centuryOf,
-    AUTO_WAIT_MS, KEPT_KEY, KEPT_TTL_MS, KEPT_WAIT_MS, keep, readKept, dropKept, keptVerdict, autoStep, CSV_GRACE_MS, holdCsv, COLORS, GENDER, summarize, periods, yearsOf, niceStep, heatOf, receive, checkPress, isCompletedPage, enabled, findDownload, findAnchor,
+    AUTO_WAIT_MS, KEPT_KEY, KEPT_TTL_MS, KEPT_WAIT_MS, keep, readKept, dropKept, keptVerdict, autoStep, CSV_GRACE_MS, holdCsv, COLORS, GENDER, KEPT_V, birthGuess, foldOf, listCard, summarize, periods, yearsOf, niceStep, heatOf, receive, checkPress, isCompletedPage, enabled, findDownload, findAnchor,
     headline, droppedNote, loadedAll, pressLoad, build, sync, removeAll, findingsText, copyFindings, tick, _state: state,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FSSE.completed;

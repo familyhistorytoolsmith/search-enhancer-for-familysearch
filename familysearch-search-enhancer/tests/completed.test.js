@@ -258,8 +258,26 @@ const NOW = new Date(2026, 11, 22);
   check("summarize: where they lived — one answer per person, from the birth event when there is one, else the other event's place",
     by(sum.countries, "England") === 6 && by(sum.countries, "Ireland") === 3 && by(sum.countries, "Scotland") === 2 && by(sum.countries, "Norway") === 1 && by(sum.countries, "United States") === 1 && by(sum.countries, "Australia") === 1 &&
     by(sum.countries, "Other") === 1 && by(sum.countries, "Not stated") === 2 && sum.countries.reduce((a, c) => a + c.n, 0) === 17 && J(sum.unplaced) === J([{ name: "Atlantis", n: 1 }]), J(sum.countries));
-  check("summarize: when they were born — from a birth or christening date only (a marriage date says nothing)",
-    by(sum.centuries, "1800s") === 8 && by(sum.centuries, "1900s") === 2 && by(sum.centuries, "1700s") === 2 && by(sum.centuries, "Before 1700") === 1 && by(sum.centuries, "Not stated") === 4, J(sum.centuries));
+  // v1.0.52 (Kevin: "if a marriage occurred in 1810, could we infer the couple were born in the 1700s?").
+  check("summarize: when they were born — from a birth or christening date; without one, estimated from a marriage or other event date, and counted as estimated",
+    by(sum.centuries, "1800s") === 9 && by(sum.centuries, "1900s") === 3 && by(sum.centuries, "1700s") === 2 && by(sum.centuries, "Before 1700") === 1 && by(sum.centuries, "Not stated") === 2 && sum.estimated === 2, J(sum.centuries));
+  const g = C.birthGuess;
+  check("birthGuess: a marriage is about 25 years after the birth, a death or burial about 60, another event about 30; no year → nothing",
+    g({ type: "marriage", date: "12 May 1810" }).year === 1785 && g({ type: "MARRIAGE", date: "1924" }).year === 1899 && g({ type: "death", date: "3 March 1861" }).year === 1801 && g({ type: "Burial", date: "1905" }).year === 1845 &&
+    g({ type: "residence", date: "1851" }).year === 1821 && g({ type: "marriage", date: "" }) === null && g(null) === null && g({ type: "marriage", date: "1810" }).rank < g({ type: "census", date: "1851" }).rank && g({ type: "census", date: "1851" }).rank < g({ type: "death", date: "1861" }).rank);
+  const mk = (pid, type, q) => ({ key: pid + type + (q ? q.type : ""), type, dateText: "1 June 2026", temple: BOISE, pid, sex: "MALE", q });
+  const est = C.summarize([
+    mk("A", "sealingToSpouse", { type: "marriage", date: "12 May 1810", place: "Sydney, New South Wales, Australia" }), // married 1810 → 1700s, Australia
+    mk("B", "sealingToSpouse", { type: "marriage", date: "1840", place: "" }), mk("B", "baptism", { type: "birth", date: "1799", place: "" }), // the birth date wins: 1700s, never an estimate
+    mk("C", "baptism", { type: "death", date: "1861", place: "York, Yorkshire, England" }), mk("C", "sealingToSpouse", { type: "marriage", date: "1790", place: "" }), // the marriage is the better guess: 1765 → 1700s
+    mk("D", "baptism", { type: "death", date: "1961", place: "" }), // 1901 → 1900s, no place
+    mk("E", "baptism", { type: "birth", date: "", place: "Somewhere, Atlantis" }), mk("E", "sealingToSpouse", { type: "marriage", date: "", place: "Cork, Ireland" }), // an unknown birth place: the marriage's country stands in
+    mk("F", "baptism", null),
+  ], NOW);
+  check("…the estimates: marriage 1810 → 1700s; a birth date always wins; the marriage beats the death; nothing dated → Not stated",
+    by(est.centuries, "1700s") === 3 && by(est.centuries, "1900s") === 1 && by(est.centuries, "Not stated") === 2 && est.estimated === 3, J(est.centuries) + est.estimated);
+  check("…the country: the marriage's place when no birth place is listed or the birth place names no country we know",
+    by(est.countries, "Australia") === 1 && by(est.countries, "England") === 1 && by(est.countries, "Ireland") === 1 && by(est.countries, "Other") === 0 && by(est.countries, "Not stated") === 3, J(est.countries));
   check("summarize: nothing → zeros, no range, no months", C.summarize([], NOW).total === 0 && C.summarize([], NOW).range === null && C.summarize(null, NOW).months.length === 0);
 
   const years = C.periods(sum, "year");
@@ -392,7 +410,27 @@ const NOW = new Date(2026, 11, 22);
   const items = (name) => texts(part(name).querySelectorAll('[data-fsse-completed="item"]'));
   check("by temple, where they lived (six countries, the rest as one line), when they were born",
     /^By TempleOrdinances, 5 temples/.test(part("temples").textContent) && /^Where They Lived/.test(part("countries").textContent) && /^When They Were Born/.test(part("centuries").textContent) && J(items("temples")) === J(["Boise Idaho Temple15", "Layton Utah Temple2", "Quetzaltenango Guatemala Temple2", "Quito Ecuador Temple3", "Oquirrh Mountain Utah Temple1"].sort((x, y) => parseInt(/\d+$/.exec(y)[0], 10) - parseInt(/\d+$/.exec(x)[0], 10) || (x < y ? -1 : 1))) &&
-    J(items("countries")) === J(["England6", "Ireland3", "Scotland2", "Australia1", "Norway1", "United States1", "Other or not stated3"]) && J(items("centuries")) === J(["Before 17001", "1700s2", "1800s8", "1900s2", "Not stated4"]), J(items("temples")) + J(items("countries")) + J(items("centuries")));
+    J(items("countries")) === J(["England6", "Ireland3", "Scotland2", "Australia1", "Norway1", "United States1", "Other or not stated3"]) && J(items("centuries")) === J(["Before 17001", "1700s2", "1800s9", "1900s3", "Not stated2"]) && part("centuries-note").textContent === "2 are estimated from a marriage or other event date." && !part("temples-more") && !part("countries-more"), J(items("temples")) + J(items("countries")) + J(items("centuries")));
+  // v1.0.52 (Kevin: "Is it possible to help resolve the full list of temples … a drop down list of temples or something similar?").
+  const many = ["Northfield 40", "Lakeside 12", "Hillcrest 9", "Riverton 5", "Oakdale 3", "Maple 3", "Adelaide 2", "Preston 1", "Draper 1", "Ogden 1", "Provo 1", "Logan 1"].map((t) => ({ name: t.replace(/ \d+$/, " Temple"), n: +/\d+$/.exec(t)[0] }));
+  const fold = C.foldOf(many, 6, (k) => k + " other temples");
+  const cardItems = (card) => texts(card.querySelectorAll('[data-fsse-completed="item"]'));
+  const one = (card, name) => card.querySelectorAll(`[data-fsse-completed="${name}"]`)[0] || null;
+  S.more = {};
+  let card = C.listCard("By Temple", "Ordinances, 12 temples", fold.top, "temples", { fold });
+  check("a long list: the first six, then the rest as one line that can be opened — \"6 other temples ▸\" with their sum",
+    fold.top.length === 6 && fold.rest.length === 6 && cardItems(card).length === 7 && cardItems(card)[6] === "6 other temples ▸7" && one(card, "temples-more").tagName === "BUTTON" && one(card, "temples-more").getAttribute("aria-expanded") === "false" && !one(card, "temples-less"), J(cardItems(card)));
+  one(card, "temples-more").click();
+  card = C.listCard("By Temple", "Ordinances, 12 temples", fold.top, "temples", { fold });
+  check("pressing it shows every temple by name, with Show fewer under the list",
+    S.more.temples === true && cardItems(card).length === 12 && cardItems(card)[6] === "Adelaide Temple2" && cardItems(card)[11] === "Logan Temple1" && !one(card, "temples-more") && one(card, "temples-less").textContent === "Show fewer ▴", J(cardItems(card)));
+  one(card, "temples-less").click();
+  card = C.listCard("By Temple", "Ordinances, 12 temples", fold.top, "temples", { fold });
+  check("Show fewer folds it again", S.more.temples === false && cardItems(card).length === 7 && !!one(card, "temples-more"));
+  check("one entry past six is simply shown; a short list has nothing to open", C.foldOf(many.slice(0, 7), 6, (k) => k + " x").rest.length === 0 && C.foldOf(many.slice(0, 7), 6, (k) => k + " x").top.length === 7 && C.foldOf(many.slice(0, 3), 6, (k) => k).rest.length === 0);
+  card = C.listCard("Where They Lived", "", fold.top, "countries", { fold: C.foldOf(many, 6, (k) => k + " other countries"), tail: [{ name: "Not stated", n: 4 }] });
+  check("countries fold the same way; what names no country stays the closing line and cannot be opened", cardItems(card)[6] === "6 other countries ▸7" && cardItems(card)[7] === "Not stated4" && cardItems(card).length === 8);
+  S.more = {};
   check("the charts' closing line: the undated one, and from which day on the list runs (Kevin's wording, v1.0.50)", part("notes").textContent === "1 with a date that could not be read is in the totals, not in the years or months. Ordinances completed prior to 5 Nov 2024 have been dropped from this list.", part("notes").textContent);
   check("headings and switch options are in Title Case, as FamilySearch cases its own entries",
     /^Month by Month/.test(part("months").textContent) && part("mode-type").textContent === "By Ordinance" && part("mode-sex").textContent === "By Gender" && /^By Gender/.test(part("gender").textContent));
@@ -592,7 +630,7 @@ const NOW = new Date(2026, 11, 22);
   const keptText = box.get(C.KEPT_KEY) || "";
   const keptRec = keptText ? JSON.parse(keptText) : {};
   check("after a whole load the figures are kept in the tab's sessionStorage: the totals, a tag of the user, the months",
-    box.size === 1 && keptRec.v === 1 && keptRec.user === "u1" && keptRec.ordinances === 24 && keptRec.persons === 18 && keptRec.heads.grouped === "g1" && keptRec.sum.total === 23 && keptRec.sum.months.length === 26, keptText.slice(0, 200));
+    box.size === 1 && keptRec.v === C.KEPT_V && C.KEPT_V === 2 && keptRec.user === "u1" && keptRec.ordinances === 24 && keptRec.persons === 18 && keptRec.heads.grouped === "g1" && keptRec.sum.total === 23 && keptRec.sum.months.length === 26, keptText.slice(0, 200));
   check("what is kept holds figures only — no name, no person ID, no row", !/Sleet|Gourley|Kennedy|KGC3|L63X|G6MG|GCBF|rto-|"pids"|"rows"/.test(keptText) && keptText.length < 20000, String(keptText.length));
 
   fresh();

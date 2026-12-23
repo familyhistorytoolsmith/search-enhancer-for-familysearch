@@ -452,7 +452,12 @@ above that list counts them. Open **Completed** in the Temple menu to see it.
   - **By Gender**: ordinances for women, for men and for couples, and a row per ordinance with
     women to the left and men to the right;
   - **By Temple**, **Where They Lived** (the country of the event FamilySearch lists for each
-    person) and **When They Were Born** (by century).
+    person) and **When They Were Born** (by century). A long list shows its first six entries and
+    one line for the rest ("6 other temples ▸"); click that line for every temple or country by
+    name, and **Show fewer** to fold it again. When FamilySearch lists no birth or christening
+    for a person, the country is taken from the event it does list, and the century is estimated
+    from that event's date (a marriage is taken as about 25 years after the birth, a death or
+    burial about 60, another event about 30); the card says how many are estimated.
 - **View as table** shows the same figures as a table with one row per year, quarter or month: the
   six ordinances, the total, and Women, Men and Couples. With **Console diagnostics** switched
   on (Advanced settings), the table view also has a **Copy the findings** button, which copies
