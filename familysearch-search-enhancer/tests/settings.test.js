@@ -67,7 +67,7 @@ function fakeChrome(seedSync, seedLocal) {
   require(path.join(SRC, "fs-collections.js"));
   require(path.join(SRC, "sites.js"));
   const siteKeys = S.SCHEMA.filter((s) => s.key.startsWith("site.")).map((s) => s.key.slice(5));
-  // (a site that names a `setting` — the Temple menu's "Completed Summary" link, v1.0.42 — is switched by that setting and has no site.<id> entry)
+  // (a site that names a `setting` is switched by that setting and has no site.<id> entry — none does since v1.0.46)
   const ids = FSSE.SITES.filter((s) => !s.setting).map((s) => s.id);
   check("every FSSE.SITES id has a site.<id> setting", ids.every((id) => siteKeys.includes(id)), ids.filter((id) => !siteKeys.includes(id)).join(", "));
   check("every site.<id> setting names a real site", siteKeys.every((id) => ids.includes(id)), siteKeys.filter((id) => !ids.includes(id)).join(", "));
@@ -89,10 +89,10 @@ function fakeChrome(seedSync, seedLocal) {
   // verified, ON by default since v1.0.45 (Kevin: "the default will be ON").
   check("v1.0.45: the Completed summary switch — Temple group, ON by default (a stored off stays off), nothing said about storing",
     S.schemaFor("temple.completed").group === "temple" && S.DEFAULTS["temple.completed"] === true && S.get("temple.completed") === true && S.normalize({ "temple.completed": false })["temple.completed"] === false && S.normalize({ "temple.completed": 1 })["temple.completed"] === true &&
-    /Nothing is kept after the tab closes/.test(S.schemaFor("temple.completed").hint) && /from your reservations/.test(S.schemaFor("temple.completed").hint) && /Completed Summary link in the Temple menu/.test(S.schemaFor("temple.completed").hint));
-  const linked = FSSE.SITES.filter((s) => s.setting);
-  check("v1.0.42: the one site switched by another setting is the Completed Summary link — it names a real boolean setting, has no site.<id> entry, and siteEnabled leaves it on",
-    linked.length === 1 && linked[0].id === "completed-summary" && S.schemaFor(linked[0].setting) && typeof S.DEFAULTS[linked[0].setting] === "boolean" && !S.schemaFor("site.completed-summary") && S.siteEnabled("completed-summary") === true);
+    /Nothing is kept after the tab closes/.test(S.schemaFor("temple.completed").hint) && /from your reservations/.test(S.schemaFor("temple.completed").hint) && !/link in the Temple menu/.test(S.schemaFor("temple.completed").hint));
+  check("v1.0.46: no site is switched by another setting any more (the Completed Summary link is gone)", FSSE.SITES.every((s) => !s.setting) && S.siteEnabled("completed-summary") === true);
+
+
   check("v1.0.35: \"Mark the links added to the Temple menu\" is a plain switch, on by default, and a stored off stays off",
     S.schemaFor("temple.mark").type !== "select" && S.DEFAULTS["temple.mark"] === true && S.get("temple.mark") === true && S.normalize({ "temple.mark": false })["temple.mark"] === false && S.normalize({})["temple.mark"] === true);
   check("v1.0.27: \"rehearse only\" is an ADVANCED switch (a testing aid), hidden with the Temple group, under its old key, off by default — off is what makes a row's Extend link the real run",

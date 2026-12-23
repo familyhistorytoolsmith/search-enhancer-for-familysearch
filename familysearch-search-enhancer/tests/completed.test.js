@@ -6,8 +6,10 @@
 //       CompletedOrdinances.csv of 2026-12-22, the panel on a fake Completed page, the press of
 //       FamilySearch's own Download List button, the charts of the mockup's option B (v1.0.42:
 //       tiles, the year by ordinance, month by month with its By gender switch, the By gender
-//       card, temples / countries / centuries), the table, the findings, and the arrival by the
-//       Temple menu's "Completed Summary" link (#fsse-summary).
+//       card, temples / countries / centuries), the table, the findings, and (v1.0.47) a visit
+//       to the page: the summary loads by itself, and its figures — no names, no person IDs —
+//       are kept in the tab's sessionStorage and shown at once while FamilySearch's own totals
+//       still agree.
 // Run: node tests/run.js completed
 const path = require("path");
 const SRC = path.join(__dirname, "..", "src");
@@ -203,6 +205,13 @@ const NOW = new Date(2026, 11, 22);
   x.open("GET", DL1);
   x.send();
   check("the same through XMLHttpRequest: read, settled, passed on", inst.completed().responses === 4 && inst.completed().pending === 0 && win.posted.length > before);
+  // v1.0.47: what lets the kept figures be checked — tags, never the ids themselves.
+  const st1 = inst.completed();
+  check("a tag of the signed-in user (from the counts request) and of the list's newest entry, per view — no id in them",
+    /^[0-9a-f]{1,8}$/.test(st1.user) && !/MMMM|cis/i.test(st1.user) && /^[0-9a-f]{1,8}$/.test(st1.heads.list) && /^[0-9a-f]{1,8}$/.test(st1.heads.grouped) && st1.heads.list !== st1.heads.grouped &&
+    !J(st1.heads).includes("rto") && last.user === st1.user, J([st1.user, st1.heads]));
+  await win.fetch(BASE + "?size=300&page=2");
+  check("a later page of the list does not change the tag of its newest entry", inst.completed().heads.list === st1.heads.list);
   const SLIM = last.rows;
 
   // =======================================================================================
@@ -264,6 +273,17 @@ const NOW = new Date(2026, 11, 22);
   check("periods by quarter and by month: every period of the range, also an empty one",
     quarters.length === 9 && quarters[0].label === "Oct to Dec 2026" && quarters[8].label === "Oct to Dec 2024" && quarters[8].note === "from 5 Nov" && quarters[1].label === "Jul to Sep 2026" && quarters[1].total === 1 &&
     C.periods(sum, "month").length === 26 && C.periods(sum, "month")[0].label === "Dec 2026" && C.periods(sum, "month")[0].total === 5 && C.periods(sum, "month")[1].total === 0, J(quarters.map((g) => [g.label, g.total])));
+  // v1.0.51 — the closing sentence fits the user's case (FamilySearch: "2 years or 3,000 ordinances, whichever comes first").
+  const listOf = (firstDay, n) => Array.from({ length: n }, (_, i) => ({ key: "k" + i, type: "baptism", dateText: i === 0 ? firstDay : "1 December 2026", date: "", temple: "T", pid: "P" + i, sex: "male", q: null }));
+  const dn = (firstDay, n, counts) => C.droppedNote(C.summarize(listOf(firstDay, n), NOW), counts);
+  check("a list that reaches back about two years: the day before which ordinances have been dropped (his wording)",
+    C.droppedNote(sum, null) === "Ordinances completed prior to 5 Nov 2024 have been dropped from this list." && dn("22 January 2025", 5) === "Ordinances completed prior to 22 Jan 2025 have been dropped from this list.");
+  check("a recent list under the limit: nothing was dropped, so nothing is said", dn("14 September 2026", 40) === "" && dn("23 January 2025", 5) === "" && dn("1 December 2026", 1) === "");
+  check("a younger list at FamilySearch's limit of 3,000: the limit is named — by our count or by FamilySearch's",
+    dn("14 March 2026", 3000) === "This list is at FamilySearch's limit of 3,000 ordinances. Ordinances completed prior to 14 Mar 2026 have been dropped from this list." &&
+    dn("14 March 2026", 50, { ordinances: 3000 }) === dn("14 March 2026", 3000) && dn("14 March 2026", 2999) === "");
+  check("two years back AND at the limit: the plain sentence (age explains it); no dated ordinance at all: nothing",
+    dn("5 November 2024", 3000) === "Ordinances completed prior to 5 Nov 2024 have been dropped from this list." && C.droppedNote(C.summarize([], NOW), null) === "" && C.droppedNote(null, null) === "");
   check("heatOf: five steps by share of the largest cell; nothing → no shade", C.heatOf(0, 10) === 0 && C.heatOf(1, 10) === 1 && C.heatOf(4, 10) === 2 && C.heatOf(10, 10) === 5 && C.heatOf(3, 0) === 0);
 
   // =======================================================================================
@@ -288,6 +308,7 @@ const NOW = new Date(2026, 11, 22);
   }
   const S = C._state;
   S.clock = () => NOW;
+  S.autoLoad = false; // sections 4 walks the buttons by hand; a visit that loads by itself is section 5
   const panel = () => body.querySelectorAll('[data-fsse-completed="panel"]');
   const part = (name) => body.querySelectorAll(`[data-fsse-completed="${name}"]`)[0] || null;
   const msg = (over) => Object.assign({ rows: [], counts: null, shape: "", seen: [], pending: 0, responses: 0 }, over);
@@ -342,7 +363,7 @@ const NOW = new Date(2026, 11, 22);
   check("four tiles: the whole list, the people (women, men, not stated), the running year, the full year before it",
     J(texts(parts("tile"))) === J(["Whole list23ordinances completed", "People helped174 women and 12 men, 1 not stated", "2026 so far9ordinances completed", "2025, the full year11ordinances completed"]), J(texts(parts("tile"))));
   check("the running year by ordinance, in FamilySearch's order, the year before beside each",
-    /^2026 by ordinance/.test(part("bytype").textContent) && J(texts(parts("type"))) === J(["Baptism32025: 4", "Confirmation22025: 1", "Initiatory02025: 2", "Endowment32025: 2", "Sealing to Parents12025: 1", "Sealing to Spouse02025: 1"]), J(texts(parts("type"))));
+    /^2026 by Ordinance/.test(part("bytype").textContent) && J(texts(parts("type"))) === J(["Baptism32025: 4", "Confirmation22025: 1", "Initiatory02025: 2", "Endowment32025: 2", "Sealing to Parents12025: 1", "Sealing to Spouse02025: 1"]), J(texts(parts("type"))));
   const titles = (col) => col.querySelectorAll('[data-fsse-completed="seg"]').map((n) => n.getAttribute("title"));
   check("month by month: a column for every month of the list, the years under them, By ordinance on",
     parts("month").length === 26 && part("years").textContent === "'2420252026" && part("mode-type").getAttribute("aria-pressed") === "true" && part("legend").textContent === "BaptismConfirmationInitiatoryEndowmentSealing to ParentsSealing to Spouse" &&
@@ -370,16 +391,34 @@ const NOW = new Date(2026, 11, 22);
     J(barsOf(parts("sexrow")[2])) === J(["28 #ee7fac", "70 #257de0"]) && J(barsOf(parts("sexrow")[0])) === J(["28 #6a4ce2", "28 #6a4ce2"]) && J(barsOf(parts("sexrow")[3])) === J(["28 #ee7fac", "0 #257de0"]), J(barsOf(parts("sexrow")[2])));
   const items = (name) => texts(part(name).querySelectorAll('[data-fsse-completed="item"]'));
   check("by temple, where they lived (six countries, the rest as one line), when they were born",
-    /^By templeOrdinances, 5 temples/.test(part("temples").textContent) && J(items("temples")) === J(["Boise Idaho Temple15", "Layton Utah Temple2", "Quetzaltenango Guatemala Temple2", "Quito Ecuador Temple3", "Oquirrh Mountain Utah Temple1"].sort((x, y) => parseInt(/\d+$/.exec(y)[0], 10) - parseInt(/\d+$/.exec(x)[0], 10) || (x < y ? -1 : 1))) &&
+    /^By TempleOrdinances, 5 temples/.test(part("temples").textContent) && /^Where They Lived/.test(part("countries").textContent) && /^When They Were Born/.test(part("centuries").textContent) && J(items("temples")) === J(["Boise Idaho Temple15", "Layton Utah Temple2", "Quetzaltenango Guatemala Temple2", "Quito Ecuador Temple3", "Oquirrh Mountain Utah Temple1"].sort((x, y) => parseInt(/\d+$/.exec(y)[0], 10) - parseInt(/\d+$/.exec(x)[0], 10) || (x < y ? -1 : 1))) &&
     J(items("countries")) === J(["England6", "Ireland3", "Scotland2", "Australia1", "Norway1", "United States1", "Other or not stated3"]) && J(items("centuries")) === J(["Before 17001", "1700s2", "1800s8", "1900s2", "Not stated4"]), J(items("temples")) + J(items("countries")) + J(items("centuries")));
-  check("the charts' closing line: the undated one, and that older ordinances have left the list", part("notes").textContent === "1 with a date that could not be read is in the totals, not in the years or months. Older ordinances have left FamilySearch's list.", part("notes").textContent);
+  check("the charts' closing line: the undated one, and from which day on the list runs (Kevin's wording, v1.0.50)", part("notes").textContent === "1 with a date that could not be read is in the totals, not in the years or months. Ordinances completed prior to 5 Nov 2024 have been dropped from this list.", part("notes").textContent);
+  check("headings and switch options are in Title Case, as FamilySearch cases its own entries",
+    /^Month by Month/.test(part("months").textContent) && part("mode-type").textContent === "By Ordinance" && part("mode-sex").textContent === "By Gender" && /^By Gender/.test(part("gender").textContent));
   part("view").click();
+  // v1.0.49 (Kevin: "show it only when Console diagnostics is on"): the bug-report button.
+  check("in the table view there is no Copy the findings button for an ordinary user", !part("copy") && trs().length === 5);
+  values.debug = true;
+  C.sync();
+  check("…it appears as soon as Console diagnostics is switched on (no reload), in FamilySearch's outlined look", !!part("copy") && part("copy").textContent === "Copy the findings" && /background:#ffffff;color:#066f90/.test(part("copy").style.cssText));
+  values.debug = false;
+  globalThis.FSSE.DEBUG = true;
+  C.sync();
+  check("…and in a development build", !!part("copy"));
+  globalThis.FSSE.DEBUG = false;
+  C.sync();
+  check("…and goes again when diagnostics are off", !part("copy"));
+  values.debug = true;
+  C.sync();
   check("View as table: the table by year — a header, three years, the All row — and the way back",
     part("view").textContent === "View as charts" && !part("charts") && part("copy") && trs().length === 5 && body.querySelectorAll("th").filter((n) => n.getAttribute("scope") === "col").map((n) => n.textContent).join("|") === "Period|Baptism|Confirmation|Initiatory|Endowment|Sealing to Parents|Sealing to Spouse|Total|Women|Men|Couples", String(trs().length));
   const cells = (tr) => tr.children.map((c) => c.textContent);
   check("the All row: every ordinance, the total, women, men, couples", J(cells(trs()[4])) === J(["All", "7", "3", "2", "7", "2", "2", "23", "9", "11", "2"]), J(cells(trs()[4])));
   check("the headline now gives the loaded figures and the range read from the data", /^23 ordinances for 17 people, 5 November 2024 to 22 December 2026 · completed from your reservations$/.test(part("headline").textContent), part("headline").textContent);
-  check("the notes say what is left out of Women and Men, and why", /1 with no sex stated is in neither Women nor Men/.test(part("notes").textContent) && /counted under Couples/.test(part("notes").textContent) && /1 with a date that could not be read/.test(part("notes").textContent));
+  check("the table's closing line: what is left out of Women and Men, the undated one, the day the list begins — and no sentence about Couples (redundant beside the column)",
+    part("notes").textContent === "1 with no sex stated is in neither Women nor Men. 1 with a date that could not be read is in the All row only. Ordinances completed prior to 5 Nov 2024 have been dropped from this list.", part("notes").textContent);
+  check("the period switch reads By Year · By Quarter · By Month", [part("period-year"), part("period-quarter"), part("period-month")].map((n) => n.textContent).join(" · ") === "By Year · By Quarter · By Month");
   check("fewer rows than FamilySearch's count → said so", /Only 23 of FamilySearch's 24/.test(part("partial").textContent));
   part("period-quarter").click();
   check("By quarter: nine quarters and the All row; the switch shows which is on", trs().length === 11 && part("period-quarter").getAttribute("aria-pressed") === "true" && part("period-year").getAttribute("aria-pressed") === "false" && /^Oct to Dec 2026/.test(cells(trs()[1])[0]));
@@ -467,74 +506,155 @@ const NOW = new Date(2026, 11, 22);
   S.timer = null;
 
   // =======================================================================================
-  // 5. Arriving by the Temple menu's "Completed Summary" link (#fsse-summary)
+  // 5. A visit to the page (v1.0.47): the summary loads by itself; its figures are kept for the tab
   // =======================================================================================
-  const fresh = (opts) => {
+  const stopTimer = () => { if (S.timer) clearTimeout(S.timer); S.timer = null; };
+  const fresh = (opts) => { // a new document: nothing in memory
+    stopTimer();
     page = buildPage(opts);
     C.removeAll();
-    Object.assign(S, { rows: [], responses: 0, press: null, open: false, message: "", auto: null, hashTaken: false, view: "table" });
+    Object.assign(S, { rows: [], responses: 0, pending: 0, press: null, open: false, message: "", auto: null, visit: false, kept: null, counts: null, user: "", heads: {}, view: "charts", period: "year", autoLoad: true });
     presses = 0;
     return page;
   };
-  fresh();
-  loc.hash = C.HASH;
-  C.tick();
-  check("the link's mark in the address → the summary loads at once: FamilySearch's Download List button is pressed, once", C.HASH === "#fsse-summary" && presses === 1 && S.press && !S.press.done && S.auto === null && S.view === "charts" && !!part("loading"));
-  C.tick();
-  C.tick();
-  check("the mark counts once, also while it stays in the address", presses === 1);
-  loc.hash = "";
-  C.tick();
-  if (S.timer) clearTimeout(S.timer);
-  S.timer = null;
+  const COUNTS24 = { ordinances: 24, persons: 18 };
+  const loadAll = (over) => { // FamilySearch's whole list arrives and the quiet moment passes
+    C.receive(msg(Object.assign({ rows: SLIM, counts: COUNTS24, pending: 0, responses: 3, user: "u1", heads: { grouped: "g1", list: "l1" } }, over)));
+    S.press.at -= 5000;
+    S.press.lastAt -= C.QUIET_MS + 50;
+    C.checkPress();
+    C.sync();
+  };
 
   fresh();
-  let replaced = null;
-  globalThis.history = { state: { k: 1 }, replaceState(st, title, url) { replaced = { st, url }; loc.hash = ""; } };
-  loc.search = "?view=list";
-  loc.hash = C.HASH;
   C.tick();
-  check("the mark is taken off the address (path and query kept), so a reload does not load again", presses === 1 && replaced && replaced.url === "/en/temple/completed?view=list" && replaced.st.k === 1 && loc.hash === "" && S.hashTaken === true);
+  check("opening Completed loads the summary by itself: FamilySearch's Download List button is pressed, once", presses === 1 && S.press && !S.press.done && S.auto === null && !!part("loading"));
   C.tick();
-  check("…and a later click on the link counts again", S.hashTaken === false);
-  loc.search = "";
-  if (S.timer) clearTimeout(S.timer);
-  S.timer = null;
+  C.tick();
+  check("…once per visit", presses === 1);
+  loadAll();
+  // v1.0.48 (Kevin: "I would also like the Completed Summary to be hidden by default"): the visit makes the figures ready, the charts open on Show.
+  check("…and the panel stays one line: the totals and the range, Refresh and Show — no charts until asked",
+    S.press.done && S.open === false && !part("charts") && trs().length === 0 && part("load").textContent === "Refresh" && part("toggle").textContent === "Show" && typeof sessionStorage === "undefined" &&
+    /^23 ordinances for 17 people, 5 November 2024 to 22 December 2026 · completed from your reservations$/.test(part("headline").textContent), part("headline").textContent);
+  check("the title is cased as FamilySearch cases the page's other entries", part("title").textContent === "Completed Summary");
+  const look = (n) => n.style.cssText;
+  const filled = (n) => /background:#066f90;color:#ffffff/.test(look(n));
+  const outlined = (n) => /background:#ffffff;color:#066f90/.test(look(n));
+  const fsShape = (n) => /min-height:40px/.test(look(n)) && /border-radius:4px/.test(look(n)) && /border:1px solid #066f90/.test(look(n)) && /text-transform:uppercase/.test(look(n)) && /font-size:16px/.test(look(n));
+  check("the buttons have FamilySearch's own look: 40 px high, 4 px corners, capitals, its teal — hidden, Show is the filled one and Refresh the outlined one",
+    fsShape(part("load")) && fsShape(part("toggle")) && filled(part("toggle")) && outlined(part("load")), look(part("toggle")));
+  check("the panel has the square corners of FamilySearch's own list card", /border-radius:0;/.test(look(panel()[0])) && !/border-radius:(?:8|12)px/.test(look(panel()[0])));
+  part("toggle").click();
+  check("Show opens the charts; every button is outlined then, the cards are square too",
+    !!part("charts") && part("toggle").textContent === "Hide" && [part("view"), part("load"), part("toggle")].every((n) => fsShape(n) && outlined(n)) && parts("tile").every((n) => /border-radius:0;/.test(look(n))) &&
+    /background:#066f90;color:#ffffff/.test(look(part("mode-type"))) && /background:#ffffff;color:#066f90/.test(look(part("mode-sex"))));
+  loc.pathname = "/en/temple/reservations/";
+  C.tick();
+  loc.pathname = "/en/temple/completed/";
+  C.tick();
+  check("back on the page in the same tab (rows still in memory): as the user left it — open — and nothing pressed again", presses === 1 && !!part("charts") && S.auto === null);
+  part("toggle").click();
+  loc.pathname = "/en/temple/reservations/";
+  C.tick();
+  loc.pathname = "/en/temple/completed/";
+  C.tick();
+  check("…and hidden stays hidden", !part("charts") && part("toggle").textContent === "Show" && presses === 1);
+  part("load").click();
+  loadAll({ responses: 6 });
+  check("Refresh on a hidden panel loads afresh and leaves it hidden", presses === 2 && S.press.done && !part("charts") && part("toggle").textContent === "Show");
+  globalThis.getComputedStyle = (n) => ({ fontFamily: n === page.dl ? '"Noto Sans", Arial; x{}' : "" });
+  S.font = "";
+  C.sync();
+  check("the buttons take the type face of FamilySearch's own Download List button once it can be read", /font-family:"Noto Sans", Arial x;/.test(look(part("load"))) && S.font === '"Noto Sans", Arial x', look(part("load")));
+  delete globalThis.getComputedStyle;
 
   fresh({ disabled: true });
-  loc.hash = C.HASH;
   C.tick();
-  check("FamilySearch's button not ready yet → nothing pressed, the arrival waits", presses === 0 && S.auto && S.press === null && part("load"));
+  check("FamilySearch's button not ready yet → nothing pressed, the visit waits", presses === 0 && S.auto && S.press === null && part("load"));
   page.dl.attrs = { "data-testid": "download-completed-list" };
   C.tick();
   check("…and presses it as soon as it is ready", presses === 1 && S.auto === null && S.press && !S.press.done);
-  if (S.timer) clearTimeout(S.timer);
-  S.timer = null;
-
   fresh({ disabled: true });
-  loc.hash = C.HASH;
   C.tick();
   S.auto.at -= C.AUTO_WAIT_MS + 1000;
   C.tick();
   page.dl.attrs = { "data-testid": "download-completed-list" };
   C.tick();
   check("a button that never becomes ready → the wait ends; Load summary is left to the user", presses === 0 && S.auto === null && S.press === null && part("load").textContent === "Load summary");
-  if (S.timer) clearTimeout(S.timer);
-  S.timer = null;
+
+  // ---- kept for the tab: sessionStorage
+  const box = new Map();
+  globalThis.sessionStorage = { getItem: (k) => (box.has(k) ? box.get(k) : null), setItem: (k, v) => box.set(k, String(v)), removeItem: (k) => box.delete(k) };
+  fresh();
+  C.tick();
+  loadAll();
+  const keptText = box.get(C.KEPT_KEY) || "";
+  const keptRec = keptText ? JSON.parse(keptText) : {};
+  check("after a whole load the figures are kept in the tab's sessionStorage: the totals, a tag of the user, the months",
+    box.size === 1 && keptRec.v === 1 && keptRec.user === "u1" && keptRec.ordinances === 24 && keptRec.persons === 18 && keptRec.heads.grouped === "g1" && keptRec.sum.total === 23 && keptRec.sum.months.length === 26, keptText.slice(0, 200));
+  check("what is kept holds figures only — no name, no person ID, no row", !/Sleet|Gourley|Kennedy|KGC3|L63X|G6MG|GCBF|rto-|"pids"|"rows"/.test(keptText) && keptText.length < 20000, String(keptText.length));
 
   fresh();
-  Object.assign(S, { rows: SLIM, responses: 2, press: { at: 1, done: true, timedOut: false, ms: 900, responses0: 0 }, counts: { ordinances: 23, persons: 17 } });
-  loc.hash = C.HASH;
   C.tick();
-  check("the whole list already in this tab's memory → shown as charts, nothing pressed (no second CSV file)", presses === 0 && S.auto === null && S.open === true && !!part("charts") && trs().length === 0);
-  values["temple.completed"] = false;
+  check("a new page in the same tab: the kept figures wait for FamilySearch's own totals — nothing pressed, nothing shown yet", presses === 0 && S.auto && !S.kept && !part("charts"));
+  C.receive(msg({ counts: COUNTS24, user: "u1", heads: { grouped: "g1", list: "" } }));
+  C.tick();
+  check("the totals, the user and the newest entry agree → the figures are ready at once from what was kept, nothing pressed; hidden until Show",
+    presses === 0 && S.auto === null && !!S.kept && !part("charts") && S.rows.length === 0 && part("load").textContent === "Refresh" && part("toggle").textContent === "Show" &&
+    /^23 ordinances for 17 people, 5 November 2024 to 22 December 2026/.test(part("headline").textContent), part("headline").textContent);
+  part("toggle").click();
+  check("Show → the charts, drawn from the kept figures", !!part("charts") && texts(parts("tile"))[1] === "People helped174 women and 12 men, 1 not stated" && parts("month").length === 26);
+  part("view").click();
+  check("…the table too, and the findings say where the figures came from", trs().length === 5 && /^All/.test(cells(trs()[4])[0]) && J(cells(trs()[4])) === J(["All", "7", "3", "2", "7", "2", "2", "23", "9", "11", "2"]) && /shown from the figures kept for this tab/.test(C.findingsText()));
+  part("load").click();
+  check("Refresh loads afresh", presses === 1 && S.press && !S.press.done);
+  loadAll({ counts: { ordinances: 24, persons: 19 } });
+  check("…and the fresh load replaces what was kept", S.kept === null && JSON.parse(box.get(C.KEPT_KEY)).persons === 19);
+
+  const visitWith = (over) => { fresh(); C.tick(); C.receive(msg(Object.assign({ counts: { ordinances: 24, persons: 19 }, user: "u1", heads: { grouped: "g1", list: "" } }, over))); C.tick(); };
+  visitWith({ counts: { ordinances: 25, persons: 19 } });
+  check("FamilySearch counts one more ordinance → the kept figures are dropped and the list is loaded afresh", presses === 1 && !S.kept && box.size === 0);
+  loadAll({ counts: { ordinances: 24, persons: 19 } });
+  visitWith({ heads: { grouped: "g2", list: "" } });
+  check("the same totals but another newest entry → dropped, loaded afresh", presses === 1 && !S.kept && box.size === 0);
+  loadAll({ counts: { ordinances: 24, persons: 19 } });
+  visitWith({ user: "u2" });
+  check("another user signed in in this tab → the first user's figures are dropped, never shown", presses === 1 && !S.kept && box.size === 0 && !part("charts"));
+  loadAll({ counts: { ordinances: 24, persons: 19 }, user: "u2" });
+  check("…and the second user's own are kept", JSON.parse(box.get(C.KEPT_KEY)).user === "u2");
+
+  const old = JSON.parse(box.get(C.KEPT_KEY));
+  old.at -= C.KEPT_TTL_MS + 1000;
+  box.set(C.KEPT_KEY, JSON.stringify(old));
   fresh();
-  loc.hash = C.HASH;
   C.tick();
-  check("switched off → the link's mark does nothing", presses === 0 && S.auto === null && panel().length === 0);
+  check("figures older than twelve hours are not used: removed, the list loaded afresh", presses === 1 && box.size === 0);
+  loadAll({ counts: { ordinances: 24, persons: 19 }, user: "u2" });
+  fresh();
+  C.tick();
+  S.auto.at -= C.KEPT_WAIT_MS + 100;
+  C.tick();
+  check("FamilySearch's totals never heard → after a short wait the list is loaded afresh rather than trusting the kept figures", presses === 1 && !S.kept);
+  loadAll({ counts: { ordinances: 24, persons: 19 }, user: "u2" });
+  visitWith({ user: "u2" });
+  check("(kept figures on show again)", !!S.kept && presses === 0);
+  C.receive(msg({ counts: { ordinances: 26, persons: 20 }, user: "u2" }));
+  C.tick();
+  check("totals that change while the kept figures are on show → dropped and loaded afresh", !S.kept && presses === 1);
+  loadAll({ counts: { ordinances: 24, persons: 19 }, user: "u2" });
+  check("a load that does not match FamilySearch's count is not kept", (() => { box.clear(); fresh(); C.tick(); loadAll({ counts: { ordinances: 30, persons: 19 } }); return box.size === 0; })());
+  fresh();
+  C.tick();
+  loadAll();
+  values["temple.completed"] = false;
+  loc.pathname = "/en/tree/person/details/LH18-4BZ";
+  C.tick();
+  check("the feature switched off → nothing of the summary stays in the tab's storage", box.size === 0 && panel().length === 0);
   values["temple.completed"] = true;
-  loc.hash = "";
-  if (S.timer) clearTimeout(S.timer);
+  loc.pathname = "/en/temple/completed/";
+  stopTimer();
+  delete globalThis.sessionStorage;
 
   console.log(fails ? `\n${fails} FAILED` : "\nall passed");
   process.exit(fails ? 1 : 0);

@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.0.45"
+VERSION = "1.0.50"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -515,20 +515,20 @@ story += figure("screenshot-5-quality-score-settings.png",
 
 story += block(heading("Completed summary: the ordinances completed from your reservations (church members only)"), [
     "FamilySearch’s <b>Temple › Completed</b> page lists the ordinances completed from your reservations, about two years "
-    "back. A <b>Completed summary</b> panel sits above that list, and a <b>Completed Summary</b> link follows <i>Completed</i> in "
-    "the Temple menu. The link, or the panel’s <b>Load summary</b> button, counts the whole list in about a second.",
-    "It opens as <b>charts</b>: the whole list and the people helped, the current year by ordinance with last year beside it, a "
-    "bar for every month (<i>By ordinance</i> or <i>By gender</i>), ordinances for women, for men and for couples (a sealing to "
+    "back. A <b>Completed Summary</b> panel sits above that list: open <i>Completed</i> in the Temple menu and its line shows "
+    "the totals, counted by itself in about a second. Press <b>Show</b> for the charts; in the same tab they are ready at once.",
+    "The <b>charts</b>: the whole list and the people helped, the current year by ordinance with last year beside it, a "
+    "bar for every month (<i>By Ordinance</i> or <i>By Gender</i>), ordinances for women, for men and for couples (a sealing to "
     "spouse), and the temples, countries and birth centuries involved. <b>View as table</b> gives the same figures by year, "
     "quarter or month.",
     "These are ordinances completed <i>from your reservations</i> — names shared with the temple are completed by others — so it "
     "is not a personal tally. The extension reads the list FamilySearch’s own page loads (it presses the page’s own "
-    "<i>Download List</i> button; no file is saved) and keeps nothing once the tab closes.",
+    "<i>Download List</i> button; no file is saved) and keeps only its totals, in that tab, until the tab closes.",
     "It is on unless you switch it off: <i>Completed summary</i> under <i>Temple menu</i> on the settings page.",
 ])
 story += figure("guide-completed-summary.png",
-                "The Completed summary, here with sample figures: the headline numbers, the current year by ordinance, a bar "
-                "for every month, and <i>By gender</i>.")   # the picture: make-completed-picture.js (invented rows)
+                "The Completed Summary, opened with <i>Show</i>, here with sample figures: the headline numbers, the current year by ordinance, a bar "
+                "for every month, and <i>By Gender</i>.")   # the picture: make-completed-picture.js (invented rows)
 
 story += section("Good to know")
 story += bullets([

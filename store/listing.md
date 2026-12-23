@@ -91,7 +91,7 @@ RESEARCH AIDS
 
 • Also for members: the Temple reservations list shows the days left on each reservation. One that is about to expire gets an Extend link: after you confirm, it presses the site's own Unreserve and Request buttons for that relative and reports the new expiry date.
 
-• Also for members: a summary of the ordinances completed from your reservations, above the Completed list and from a Completed Summary link in the Temple menu. Charts by year, month, ordinance, gender and temple, or the same figures as a table. Nothing is kept once the tab closes.
+• Also for members: a summary of the ordinances completed from your reservations, above the Temple Completed list. Charts by year, month, ordinance, gender and temple, or the same figures as a table. Nothing is kept once the tab closes.
 
 Every feature can be switched off on the settings page (click the toolbar icon), and the partner links can be pointed at your own regional edition.
 
@@ -144,7 +144,7 @@ Saves the user's settings (which menus and features are on, the regional Ancestr
 **Host permission justification** (the four content-script hosts):
 
 ```
-www.familysearch.org: the extension reads the person page the user is viewing (name, dates, places, family, attached-source titles) and adds its search rows, map links and tooltip there; for church members it also adds four links to the Temple menu and, on the Temple reservations list, the days left and an Extend link that presses FamilySearch's own Unreserve and Request buttons for one relative after the user confirms (no request of the extension's own), and on the Temple Completed list a summary of the completed ordinances, counted from the list the page itself loads when the extension presses FamilySearch's own Download List button (no request of the extension's own; nothing is stored). www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: these sites have no search URLs. When the user clicks one of the extension's search entries, a small script on that site fills the site's own search form with the parameters carried in the URL fragment and presses Search — only for a search the user launched from FamilySearch; it does nothing when the user browses those sites themselves.
+www.familysearch.org: the extension reads the person page the user is viewing (name, dates, places, family, attached-source titles) and adds its search rows, map links and tooltip there; for church members it also adds four links to the Temple menu and, on the Temple reservations list, the days left and an Extend link that presses FamilySearch's own Unreserve and Request buttons for one relative after the user confirms (no request of the extension's own), and on the Temple Completed list a summary of the completed ordinances, shown when the user opens that page and counted from the list the page itself loads when the extension presses FamilySearch's own Download List button (no request of the extension's own; only the totals are kept, in that tab's session storage, until the tab closes). www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: these sites have no search URLs. When the user clicks one of the extension's search entries, a small script on that site fills the site's own search form with the parameters carried in the URL fragment and presses Search — only for a search the user launched from FamilySearch; it does nothing when the user browses those sites themselves.
 ```
 
 **Are you using remote code?** No. (The map page embeds Google Maps in an iframe; no script is loaded from outside the package.)

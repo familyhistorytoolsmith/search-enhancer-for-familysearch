@@ -1,8 +1,12 @@
 // completed.js — "Completed summary" on Temple › Completed (the plan Kevin approved on
 // 2026-12-22. v1.0.41 = step 1: the capture, the table and the findings — verified on his own list
 // the same day, 661 ordinances for 371 people. v1.0.42 = step 2: the charts of the mockup's option
-// B, "By gender", and the "Completed Summary" link in the Temple menu, which arrives here with
-// #fsse-summary and loads the summary at once.)
+// B and "By gender". v1.0.42–45 also put a "Completed Summary" link in the Temple menu, which
+// arrived here with #fsse-summary and loaded the summary at once; v1.0.46 REMOVED that link at his
+// word. v1.0.47, his word the same day ("load and show the summary by itself when Completed
+// opens. if possible, can this data be cached so that the cost of waiting for it to load is not
+// paid each time the menu opens?"): every visit to the page loads and shows the summary without
+// a click, and the summary's FIGURES are kept for the tab — see "kept for the tab" below.)
 //
 // Kevin: "Under the Temple menu there is a Completed menu selection which will list up to several
 // thousand ordinances … 2026 - Baptisms completed, confirmations completed, etc. And then this
@@ -26,7 +30,10 @@
 // CompletedOrdinances.csv; v1.0.41–42 let it (Kevin, 2026-12-22: "I now have 5 copies of the
 // download.csv file"), since v1.0.43 that one save is HELD BACK when the press was ours — see
 // holdCsv. A press of FamilySearch's button by the user saves the file as always.
-// NOTHING IS STORED: the rows live in this tab's memory (the no-stored-membership rule).
+// NOTHING IS STORED BEYOND THE TAB: the rows live in this tab's memory, and since v1.0.47 the
+// summary's figures (counts only — no names, no person IDs) in this tab's sessionStorage, which
+// the browser drops when the tab closes. Never chrome.storage (the no-stored-membership rule: a
+// shared FamilySearch Center computer must hold nothing of a patron's once their tab is closed).
 //
 // Wording: this is "completed from your reservations" — names shared with the temple are
 // completed by others — never a personal tally; no goals, streaks or rankings.
@@ -41,8 +48,10 @@
   const DOWNLOAD_ID = "download-completed-list";
   const LOAD_TIMEOUT_MS = 90000;
   const QUIET_MS = 900; // no request under way for this long after a press = the load is over
-  const HASH = "#fsse-summary"; // what the Temple menu's "Completed Summary" link arrives with
-  const AUTO_WAIT_MS = 20000; // how long that arrival waits for FamilySearch's Download List button
+  const AUTO_WAIT_MS = 20000; // how long a visit waits for FamilySearch's Download List button
+  const KEPT_KEY = "fsse.completed.kept"; // this tab's sessionStorage
+  const KEPT_TTL_MS = 12 * 60 * 60 * 1000;
+  const KEPT_WAIT_MS = 3000; // how long a visit waits for FamilySearch's own counts before loading afresh
   const CSV_RE = /^CompletedOrdinances.*\.csv$/i; // the file name FamilySearch's Download List saves under
   const CSV_GRACE_MS = 3000; // its save follows the last response at once; after this it is not ours to hold
 
@@ -313,9 +322,14 @@
     pinged: false, wasOn: false, open: false, period: "year", message: "",
     view: "charts", // "charts" | "table"
     mode: "type", // the month chart: "type" (by ordinance) | "sex" (by gender)
-    auto: null, // { at } — arrived by the Temple menu's link: load as soon as FamilySearch's button is ready
-    hashTaken: false,
+    auto: null, // { at, kept } — a visit to the page: show the kept figures, or load as soon as FamilySearch's button is ready
+    autoLoad: true, // false (the tests' manual walk): a visit loads nothing by itself
+    visit: false, // on the Completed page since the last tick
+    cleared: false,
+    user: "", heads: {}, // from the page world: a tag of the signed-in user and of the list's newest entry
+    kept: null, // { at, sum } — figures kept for this tab, shown while the rows themselves are not in memory
     clock: null, // tests: () => Date — "today" for the running year and month
+    font: "", // the type face of FamilySearch's own buttons, once read
     press: null, // { at, rows0, responses0, lastAt, done, ms, timedOut }
     sum: null, sumKey: "", sig: "", anchor: null, timer: null,
   };
@@ -325,6 +339,11 @@
     if (!s) return true; // no settings store (the tests): on, like every other module
     return s.loaded !== false && s.get("temple.completed") === true;
   }
+  // Console diagnostics on (the Advanced settings switch, or a development build).
+  const diag = () => {
+    const s = settingsOf();
+    return FSSE.DEBUG === true || !!(s && typeof s.get === "function" && s.get("debug") === true);
+  };
   const isCompletedPage = () => typeof location !== "undefined" && PAGE_RE.test(location.pathname || "");
   const nowMs = () => Date.now();
 
@@ -336,6 +355,13 @@
     state.seen = Array.isArray(d.seen) ? d.seen : state.seen;
     state.pending = d.pending || 0;
     state.responses = d.responses || 0;
+    state.user = d.user || state.user;
+    if (d.heads && typeof d.heads === "object") state.heads = d.heads;
+    // Kept figures on show that FamilySearch's own numbers now contradict: drop them and load afresh.
+    if (state.kept && !(state.press && !state.press.done) && keptVerdict(state.kept.rec) === false) {
+      dropKept();
+      if (state.autoLoad) state.auto = { at: nowMs(), kept: null };
+    }
     const p = state.press;
     if (p && !p.done && (state.rows.length !== before || state.responses !== p.responsesSeen)) {
       p.lastAt = nowMs();
@@ -352,13 +378,14 @@
     if (got && state.pending === 0 && p.lastAt && t - p.lastAt >= QUIET_MS) {
       p.done = true;
       p.ms = p.lastAt - p.at;
-      state.open = true;
-      log(`loaded ${state.rows.length} ordinance(s) in ${(p.ms / 1000).toFixed(1)} s (${state.responses - p.responses0} response(s))`);
+      if (p.openAfter) state.open = true;
+      state.kept = null;
+      const keptNow = keep();
+      log(`loaded ${state.rows.length} ordinance(s) in ${(p.ms / 1000).toFixed(1)} s (${state.responses - p.responses0} response(s))${keptNow ? "; figures kept for this tab" : ""}`);
     } else if (t - p.at > LOAD_TIMEOUT_MS) {
       p.done = true;
       p.timedOut = true;
       p.ms = t - p.at;
-      state.open = state.rows.length > 0;
       state.message = got ? "" : "FamilySearch did not send its list. Press its Download List button yourself, then come back here.";
     }
   }
@@ -371,7 +398,11 @@
       /* ignore */
     }
   }
+  // What there is to show: rows in memory, or figures kept for this tab.
+  const have = () => state.rows.length > 0 || !!state.kept;
+  const whole = () => loadedAll() || !!state.kept;
   function summary() {
+    if (state.kept && !loadedAll()) return state.kept.sum;
     const key = state.rows.length + "|" + state.responses;
     if (!state.sum || state.sumKey !== key) {
       state.sum = summarize(state.rows, state.clock ? state.clock() : new Date());
@@ -454,8 +485,29 @@
   const INK = "#191919";
   const MUTED = "#666666";
   const LINE = "#e7e7e7";
-  const BTN = "font:inherit;font-size:13px;min-height:34px;padding:0 14px;border-radius:8px;border:1px solid #c2c2c2;background:#ffffff;color:#191919;cursor:pointer;";
-  const BTN_PRIMARY = "font:inherit;font-size:13px;font-weight:600;min-height:34px;padding:0 16px;border-radius:8px;border:1px solid #1b64be;background:#1b64be;color:#ffffff;cursor:pointer;";
+  // v1.0.48 (Kevin: "Have the button shape and color match that of the existing FamilySearch
+  // buttons"): measured on his screenshot of the Completed page — PRINT is filled #066f90 with
+  // white capitals and a soft shadow, DOWNLOAD LIST and OPTIONS are white with a 1 px #066f90
+  // line and #066f90 capitals; all 40 px high, 16 px type, 4 px corners. The type face is read
+  // off FamilySearch's own button when it is there (fsFont). The list's card has SQUARE
+  // corners, and so have this panel and its cards ("match the border corner rounding").
+  const FS_TEAL = "#066f90";
+  const RADIUS = "0";
+  const BTN_BASE = "box-sizing:border-box;font-size:16px;font-weight:400;line-height:1;min-height:40px;padding:0 16px;border-radius:4px;border:1px solid " + FS_TEAL + ";cursor:pointer;text-transform:uppercase;white-space:nowrap;";
+  const btnLook = (filled) => BTN_BASE + "font-family:" + fsFont() + ";" + (filled ? "background:" + FS_TEAL + ";color:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,0.35);" : "background:#ffffff;color:" + FS_TEAL + ";");
+  // The type face of FamilySearch's own Download List button (kept once found); else the panel's.
+  function fsFont() {
+    if (state.font) return state.font;
+    let fam = "";
+    try {
+      const dl = findDownload();
+      if (dl && typeof getComputedStyle === "function") fam = String(getComputedStyle(dl).fontFamily || "").replace(/[;{}<>]/g, "").trim();
+    } catch (_) {
+      fam = "";
+    }
+    if (fam) state.font = fam;
+    return fam || "inherit";
+  }
   const HEAT = ["", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#1b64be"];
   const heatOf = (n, max) => (!n || !max ? 0 : Math.min(5, Math.max(1, Math.ceil((n / max) * 5))));
 
@@ -467,8 +519,8 @@
   }
   function headline() {
     const c = state.counts;
-    const sum = state.rows.length ? summary() : null;
-    if (sum && loadedAll()) {
+    const sum = have() ? summary() : null;
+    if (sum && whole()) {
       const r = sum.range;
       return `${fmt(sum.total)} ordinances for ${fmt(sum.people)} people` + (r ? `, ${fmtDay(r.from)} to ${fmtDay(r.to)}` : "") + " · completed from your reservations";
     }
@@ -479,7 +531,10 @@
     const c = state.counts;
     return `Loading… ${fmt(state.rows.length)}` + (c && c.ordinances ? ` of ${fmt(c.ordinances)}` : "") + " ordinances";
   }
-  function pressLoad() {
+  // manual: the user pressed our button (a visit's own load is not). The panel opens after a
+  // manual load when nothing was there to show before ("Load summary"); a Refresh, and a load a
+  // visit started, leave it as it is — hidden unless the user chose Show (v1.0.48).
+  function pressLoad(manual) {
     const dl = findDownload();
     if (!dl) {
       state.message = "FamilySearch's Download List button was not found on this page.";
@@ -490,7 +545,7 @@
       return sync();
     }
     state.message = "";
-    state.press = { at: nowMs(), rows0: state.rows.length, responses0: state.responses, responsesSeen: state.responses, lastAt: 0, done: false, ms: 0, timedOut: false };
+    state.press = { at: nowMs(), rows0: state.rows.length, responses0: state.responses, responsesSeen: state.responses, lastAt: 0, done: false, ms: 0, timedOut: false, openAfter: manual === true && !whole() };
     log("pressing FamilySearch's own Download List button");
     try {
       dl.click();
@@ -547,23 +602,94 @@
     return true;
   }
 
-  // Arrived by the Temple menu's "Completed Summary" link: show the summary without a second
-  // click. Already loaded in this tab → just shown (no second load); else FamilySearch's Download
-  // List button is pressed as soon as it is there and ready; after AUTO_WAIT_MS the Load summary
-  // button is left to the user.
-  function arm() {
-    state.auto = { at: nowMs() };
-    state.open = true;
-    state.view = "charts";
-    log("arrived by the Temple menu's Completed Summary link");
-  }
-  function reveal() {
-    const p = all(`[${ATTR}="panel"]`)[0];
+  // ---- kept for the tab (v1.0.47) -----------------------------------------------------------
+  // After a whole load the summary's FIGURES go into this tab's sessionStorage: the counts per
+  // month, temple, country and century — no names, no person IDs, no rows — with a tag of the
+  // signed-in user, FamilySearch's own two totals and a tag of the list's newest entry. A later
+  // visit in the same tab shows them at once IF the page's own numbers still say the same
+  // (same user, same totals, same newest entry); anything else, or 12 hours, and they are dropped
+  // and the list is loaded afresh. Gone with the tab; dropped when the feature is switched off.
+  function store() {
     try {
-      if (p && typeof p.scrollIntoView === "function") p.scrollIntoView({ block: "start" });
+      return typeof sessionStorage !== "undefined" && sessionStorage ? sessionStorage : null;
+    } catch (_) {
+      return null;
+    }
+  }
+  function keep() {
+    const st = store();
+    const c = state.counts;
+    if (!st || !c || c.ordinances == null || !state.user || !loadedAll() || state.rows.length !== c.ordinances) return false;
+    try {
+      const rec = { v: 1, at: nowMs(), user: state.user, ordinances: c.ordinances, persons: c.persons, heads: state.heads || {}, sum: summary() };
+      st.setItem(KEPT_KEY, JSON.stringify(rec, (k, v) => (v instanceof Set ? undefined : v))); // the Sets hold person IDs: left out
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+  function readKept() {
+    const st = store();
+    if (!st) return null;
+    try {
+      const rec = JSON.parse(st.getItem(KEPT_KEY) || "null");
+      if (!rec) return null;
+      const age = nowMs() - rec.at;
+      if (rec.v !== 1 || !rec.user || !rec.sum || !Array.isArray(rec.sum.months) || !(age >= 0 && age <= KEPT_TTL_MS)) {
+        st.removeItem(KEPT_KEY);
+        return null;
+      }
+      return rec;
+    } catch (_) {
+      return null;
+    }
+  }
+  function dropKept() {
+    state.kept = null;
+    try {
+      const st = store();
+      if (st) st.removeItem(KEPT_KEY);
     } catch (_) {
       /* ignore */
     }
+  }
+  // true = still the list's figures · false = not (another user, other totals, another newest entry)
+  // · null = the page has not said yet.
+  function keptVerdict(rec) {
+    const c = state.counts;
+    if (!rec) return false;
+    if (!c || c.ordinances == null || !state.user) return null;
+    if (rec.user !== state.user || rec.ordinances !== c.ordinances || rec.persons !== c.persons) return false;
+    for (const kind of ["grouped", "list"]) {
+      const was = rec.heads && rec.heads[kind];
+      const is = state.heads && state.heads[kind];
+      if (was && is && was !== is) return false;
+    }
+    return true;
+  }
+  // A kept record back as a summary: the Sets it was stored without, and "today" as of now.
+  function adopt(rec) {
+    const sum = rec.sum;
+    const t = state.clock ? state.clock() : new Date();
+    sum.all.pids = new Set();
+    for (const m of sum.months) m.pids = new Set();
+    sum.today = { y: t.getFullYear(), m: t.getMonth(), d: t.getDate() };
+    if (sum.range) sum.partial.last = sum.range.to.y === sum.today.y && sum.range.to.m === sum.today.m;
+    state.kept = { at: rec.at, sum, rec };
+    log(`using the figures kept for this tab (loaded ${Math.round((nowMs() - rec.at) / 60000)} min ago; FamilySearch's totals are unchanged)`);
+  }
+
+  // ---- a visit to the page (v1.0.47; v1.0.42–45 only the Temple menu link did this) ---------
+  // Kevin, 2026-12-22: "load and show the summary by itself when Completed opens" — and, after
+  // working with it (v1.0.48): "I would also like the Completed Summary to be hidden by default."
+  // So a visit makes the figures READY — the one-line panel names the totals and the range — and
+  // the charts open on Show (they stay open or hidden as the user left them while this page
+  // lives). In order: the rows already in this tab's memory; figures kept for the tab that
+  // FamilySearch's own numbers confirm (KEPT_WAIT_MS for those numbers); else FamilySearch's
+  // Download List button is pressed as soon as it is there and ready (AUTO_WAIT_MS, then the
+  // Load summary button is left to the user).
+  function arm() {
+    state.auto = { at: nowMs(), kept: undefined };
   }
   function autoStep() {
     const a = state.auto;
@@ -571,31 +697,27 @@
     if (state.press && !state.press.done) return void (state.auto = null);
     if (loadedAll()) {
       state.auto = null;
-      state.open = true;
-      sync();
-      return reveal();
+      return sync();
+    }
+    if (a.kept === undefined) a.kept = readKept();
+    if (a.kept) {
+      const verdict = keptVerdict(a.kept);
+      if (verdict === true) {
+        adopt(a.kept);
+        state.auto = null;
+        return sync();
+      }
+      if (verdict === null && nowMs() - a.at < KEPT_WAIT_MS) return pump();
+      dropKept();
+      a.kept = null;
     }
     const dl = findDownload();
     if (dl && !isDisabled(dl)) {
       state.auto = null;
-      pressLoad();
-      return reveal();
+      return pressLoad(false);
     }
     if (nowMs() - a.at > AUTO_WAIT_MS) return void (state.auto = null);
     pump();
-  }
-  // The link's mark in the address is used once and taken off, so a reload does not load again.
-  function takeHash() {
-    const has = typeof location !== "undefined" && location.hash === HASH;
-    if (!has) return void (state.hashTaken = false);
-    if (state.hashTaken) return;
-    state.hashTaken = true;
-    arm();
-    try {
-      history.replaceState(history.state, "", location.pathname + (location.search || ""));
-    } catch (_) {
-      /* the mark stays; hashTaken keeps it from counting twice */
-    }
   }
 
   function tableOf(sum) {
@@ -661,11 +783,13 @@
   const COLORS = ["#f47230", "#4fd1c5", "#f5cc3d", "#1f7a3a", "#7a1f2b", "#6a4ce2"];
   const GENDER = { women: "#ee7fac", men: "#257de0", couples: "#6a4ce2", unstated: "#9a9a9a" };
   const NEUTRAL = "#5b6b7c";
-  const CARD = "box-sizing:border-box;background:#ffffff;border:1px solid " + LINE + ";border-radius:12px;";
+  const CARD = "box-sizing:border-box;background:#ffffff;border:1px solid " + LINE + ";border-radius:" + RADIUS + ";";
   const SMALL = "font-size:12px;color:" + MUTED + ";";
   const NUM = "font-variant-numeric:tabular-nums;";
   const PLOT_H = 220;
   const heading = (text) => el("div", "font-size:15px;font-weight:700;", text, { role: "heading", "aria-level": "3" });
+  // Headings and switch options are in Title Case, as FamilySearch cases the entries of its own
+  // pages (Kevin, v1.0.48 for the panel's title, v1.0.50 for "By Year / By Quarter / By Month").
   const dot = (color) => el("span", "flex:none;width:10px;height:10px;border-radius:3px;background:" + color + ";");
   const pctOf = (n, max, full) => (n > 0 && max > 0 ? Math.max(1, Math.round((n / max) * full)) : 0) + "%";
   const couplesText = (n) => fmt(n) + (n === 1 ? " couple" : " couples");
@@ -675,10 +799,10 @@
   }
   // A two- or three-way switch; the one that is on is dark.
   function segOf(options, current, prefix, pick) {
-    const seg = el("div", "display:flex;border:1px solid #c2c2c2;border-radius:8px;overflow:hidden;");
+    const seg = el("div", "display:flex;border:1px solid " + FS_TEAL + ";border-radius:4px;overflow:hidden;");
     for (const [id, label] of options) {
       const on = current === id;
-      const btn = el("button", "font:inherit;font-size:13px;min-height:32px;padding:0 12px;border:0;cursor:pointer;background:" + (on ? INK : "#ffffff") + ";color:" + (on ? "#ffffff" : INK) + ";", label, { type: "button", "aria-pressed": String(on), [ATTR]: prefix + id });
+      const btn = el("button", "font:inherit;font-size:13px;min-height:32px;padding:0 12px;border:0;cursor:pointer;background:" + (on ? FS_TEAL : "#ffffff") + ";color:" + (on ? "#ffffff" : FS_TEAL) + ";", label, { type: "button", "aria-pressed": String(on), [ATTR]: prefix + id });
       btn.addEventListener("click", () => {
         pick(id);
         sync();
@@ -725,7 +849,7 @@
       add(c, name, el("div", "font-size:28px;font-weight:700;line-height:1.05;" + NUM, fmt(cur.g.byType[i])), prev ? el("div", SMALL, prev.g.label + ": " + fmt(prev.g.byType[i])) : null);
       grid.appendChild(c);
     });
-    return add(sec, heading(cur.g.label + " by ordinance"), grid);
+    return add(sec, heading(cur.g.label + " by Ordinance"), grid);
   }
   // A round step for about three grid lines.
   function niceStep(max) {
@@ -743,7 +867,7 @@
   function monthsOf(sum) {
     const card = el("div", CARD + "padding:18px 20px;display:flex;flex-direction:column;gap:12px;", null, { [ATTR]: "months" });
     const head = el("div", "display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 24px;");
-    add(head, add(el("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;"), heading("Month by month"), segOf([["type", "By ordinance"], ["sex", "By gender"]], state.mode, "mode-", (id) => (state.mode = id))));
+    add(head, add(el("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;"), heading("Month by Month"), segOf([["type", "By Ordinance"], ["sex", "By Gender"]], state.mode, "mode-", (id) => (state.mode = id))));
     const keys = state.mode === "sex"
       ? [["Men", GENDER.men], ["Women", GENDER.women], ["Couples (sealing to spouse)", GENDER.couples]].concat(sum.all.sexUnknown ? [["Not stated", GENDER.unstated]] : [])
       : TYPES.map((ty, i) => [ty.name, COLORS[i]]);
@@ -801,7 +925,7 @@
       nums.appendChild(add(el("div", "", null, { [ATTR]: "sextotal" }), el("div", "font-size:28px;font-weight:700;line-height:1.1;" + NUM, fmt(n)), cap));
     }
     const left = el("div", "flex:1 1 300px;min-width:0;display:flex;flex-direction:column;gap:10px;");
-    add(left, add(el("div"), heading("By gender"), el("div", SMALL + "margin-top:2px;", "Ordinances completed, whole list")), nums);
+    add(left, add(el("div"), heading("By Gender"), el("div", SMALL + "margin-top:2px;", "Ordinances completed, whole list")), nums);
     add(left, el("div", SMALL, "A sealing to spouse is for a couple, so it is counted apart from women and men." + (a.sexUnknown ? " " + fmt(a.sexUnknown) + " with no sex stated " + (a.sexUnknown === 1 ? "is" : "are") + " in neither." : "")));
     const right = el("div", "flex:999 1 480px;min-width:0;display:flex;flex-direction:column;gap:9px;");
     add(right, add(el("div", "display:flex;font-size:12px;font-weight:600;color:" + MUTED + ";"), el("span", "flex:1 1 0;text-align:right;", "Women"), el("span", "flex:none;width:160px;"), el("span", "flex:1 1 0;", "Men")));
@@ -846,39 +970,63 @@
     const places = named.slice(0, 6).concat(unnamed ? [{ name: "Other or not stated", n: unnamed }] : []);
     const temples = topOf(sum.temples, 6, (k) => k + " other temples");
     const trio = el("div", "display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;");
-    add(trio, listCard("By temple", "Ordinances, " + fmt(sum.temples.length) + (sum.temples.length === 1 ? " temple" : " temples"), temples, "temples"));
-    add(trio, listCard("Where they lived", "People, by the country of the event FamilySearch lists", places, "countries"));
+    add(trio, listCard("By Temple", "Ordinances, " + fmt(sum.temples.length) + (sum.temples.length === 1 ? " temple" : " temples"), temples, "temples"));
+    add(trio, listCard("Where They Lived", "People, by the country of the event FamilySearch lists", places, "countries"));
     // Centuries read in time order, not by size ("Before 1700" first, "Not stated" last).
     const when = (x) => (x.name === "Not stated" ? 9999 : parseInt(x.name, 10) || 0);
-    add(trio, listCard("When they were born", "People, by century", sum.centuries.slice().sort((x, y) => when(x) - when(y)), "centuries"));
+    add(trio, listCard("When They Were Born", "People, by century", sum.centuries.slice().sort((x, y) => when(x) - when(y)), "centuries"));
     return add(box, trio);
+  }
+
+  // The closing sentence about what FamilySearch's list no longer holds ("2 years or 3,000
+  // ordinances, whichever comes first"). The summary sees only the count and the oldest date,
+  // which tell three cases apart (Kevin, 2026-12-22: "I want to make sure that this phrase
+  // makes sense for each possible case a user may be in"):
+  //   - the list reaches back about two years (LIST_MONTHS or more — the line is not exact: his
+  //     own list began two years and seven weeks back) → his wording, v1.0.50;
+  //   - younger than that but at the 3,000 limit → the limit is named, since the list ends far
+  //     sooner than the user expects;
+  //   - a recent list under the limit → NOTHING: nothing was dropped, and "this is everything"
+  //     cannot be said either (old work, a pause, then recent work looks the same).
+  const LIST_CAP = 3000;
+  const LIST_MONTHS = 23;
+  function droppedNote(sum, counts) {
+    const r = sum && sum.range;
+    if (!r) return "";
+    const t = sum.today || r.to;
+    const months = (t.y - r.from.y) * 12 + (t.m - r.from.m) - (t.d < r.from.d ? 1 : 0);
+    const total = Math.max(sum.total || 0, (counts && counts.ordinances) || 0);
+    const sentence = "Ordinances completed prior to " + r.from.d + " " + MON[r.from.m] + " " + r.from.y + " have been dropped from this list.";
+    if (months >= LIST_MONTHS) return sentence;
+    if (total >= LIST_CAP) return "This list is at FamilySearch's limit of " + fmt(LIST_CAP) + " ordinances. " + sentence;
+    return "";
   }
 
   function build() {
     const busy = !!(state.press && !state.press.done);
-    const have = state.rows.length > 0;
-    const shown = have && state.open;
+    const got = have();
+    const shown = got && state.open;
     const charts = shown && state.view !== "table";
-    const p = el("section", "box-sizing:border-box;margin:12px 0 16px;padding:16px 20px;background:" + (charts ? "#f7f7f7" : "#ffffff") + ";border:1px solid " + LINE + ";border-radius:12px;font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;color:" + INK + ";display:flex;flex-direction:column;gap:14px;scroll-margin-top:96px;", null, { [ATTR]: "panel" });
+    const p = el("section", "box-sizing:border-box;margin:12px 0 16px;padding:16px 20px;background:" + (charts ? "#f7f7f7" : "#ffffff") + ";border:1px solid " + LINE + ";border-radius:" + RADIUS + ";font-family:system-ui,-apple-system,\"Segoe UI\",sans-serif;color:" + INK + ";display:flex;flex-direction:column;gap:14px;scroll-margin-top:96px;", null, { [ATTR]: "panel" });
     const top = el("div", "display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;");
     const left = el("div", "flex:1 1 320px;min-width:0;");
-    add(left, el("div", "font-size:17px;font-weight:700;", "Completed summary"), el("div", "font-size:13px;color:" + MUTED + ";margin-top:2px;", headline(), { [ATTR]: "headline" }));
+    add(left, el("div", "font-size:17px;font-weight:700;", "Completed Summary", { [ATTR]: "title" }), el("div", "font-size:13px;color:" + MUTED + ";margin-top:2px;", headline(), { [ATTR]: "headline" }));
     const buttons = el("div", "display:flex;flex-wrap:wrap;gap:8px;align-items:center;");
     if (busy) buttons.appendChild(el("span", "font-size:13px;color:" + MUTED + ";", loadingText(), { [ATTR]: "loading" }));
     else {
       if (shown) {
-        const view = el("button", BTN, charts ? "View as table" : "View as charts", { type: "button", [ATTR]: "view" });
+        const view = el("button", btnLook(false), charts ? "View as table" : "View as charts", { type: "button", [ATTR]: "view" });
         view.addEventListener("click", () => {
           state.view = charts ? "table" : "charts";
           sync();
         });
         buttons.appendChild(view);
       }
-      const load = el("button", shown ? BTN : BTN_PRIMARY, have && state.press ? "Refresh" : "Load summary", { type: "button", [ATTR]: "load", title: "Presses FamilySearch's own Download List button, which loads the whole list. No CSV file is saved." });
-      load.addEventListener("click", pressLoad);
+      const load = el("button", btnLook(!got), whole() ? "Refresh" : "Load summary", { type: "button", [ATTR]: "load", title: "Presses FamilySearch's own Download List button, which loads the whole list. No CSV file is saved." });
+      load.addEventListener("click", () => pressLoad(true));
       buttons.appendChild(load);
-      if (have) {
-        const tog = el("button", BTN, state.open ? "Hide" : "Show", { type: "button", [ATTR]: "toggle" });
+      if (got) {
+        const tog = el("button", btnLook(!state.open), state.open ? "Hide" : "Show", { type: "button", [ATTR]: "toggle" }); // hidden: Show is the one filled button
         tog.addEventListener("click", () => {
           state.open = !state.open;
           sync();
@@ -888,7 +1036,7 @@
     }
     add(p, add(top, left, buttons));
     if (state.message) p.appendChild(el("div", "font-size:13px;color:#a3262a;", state.message, { [ATTR]: "message" }));
-    if (!have && !busy) p.appendChild(el("div", SMALL, "Load summary presses FamilySearch's own Download List button to load the whole list. No CSV file is saved; for the file, press Download List yourself.", { [ATTR]: "hint" }));
+    if (!got && !busy) p.appendChild(el("div", SMALL, "Load summary presses FamilySearch's own Download List button to load the whole list. No CSV file is saved; for the file, press Download List yourself.", { [ATTR]: "hint" }));
     if (!shown) return p;
 
     const sum = summary();
@@ -900,15 +1048,21 @@
     if (charts) {
       p.appendChild(chartsOf(sum));
     } else {
-      const copy = el("button", BTN, "Copy the findings", { type: "button", [ATTR]: "copy" });
-      copy.addEventListener("click", copyFindings);
-      add(p, add(el("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px;"), segOf([["year", "By year"], ["quarter", "By quarter"], ["month", "By month"]], state.period, "period-", (id) => (state.period = id)), copy), tableOf(sum));
+      // "Copy the findings" is a bug-report aid (what the page sent, how long it took, what was
+      // counted — no names, no IDs): shown only while Console diagnostics is on (v1.0.49, Kevin:
+      // "show it only when Console diagnostics is on").
+      let copy = null;
+      if (diag()) {
+        copy = el("button", btnLook(false), "Copy the findings", { type: "button", [ATTR]: "copy" });
+        copy.addEventListener("click", copyFindings);
+      }
+      add(p, add(el("div", "display:flex;flex-wrap:wrap;align-items:center;gap:8px;"), segOf([["year", "By Year"], ["quarter", "By Quarter"], ["month", "By Month"]], state.period, "period-", (id) => (state.period = id)), copy), tableOf(sum));
       if (sum.all.sexUnknown) notes.push(fmt(sum.all.sexUnknown) + " with no sex stated " + (sum.all.sexUnknown === 1 ? "is" : "are") + " in neither Women nor Men.");
-      notes.push("A sealing to spouse is for a couple, so it is counted under Couples.");
     }
     if (sum.dates.none) notes.push(fmt(sum.dates.none) + " with a date that could not be read " + (sum.dates.none === 1 ? "is" : "are") + " in the " + (charts ? "totals, not in the years or months." : "All row only."));
-    notes.push("Older ordinances have left FamilySearch's list.");
-    p.appendChild(el("div", SMALL, notes.join(" "), { [ATTR]: "notes" }));
+    const dropped = droppedNote(sum, c);
+    if (dropped) notes.push(dropped);
+    if (notes.length) p.appendChild(el("div", SMALL, notes.join(" "), { [ATTR]: "notes" }));
     return p;
   }
 
@@ -929,7 +1083,8 @@
     }
     checkPress();
     const p = state.press;
-    const sig = [state.rows.length, state.responses, state.counts ? state.counts.ordinances + "/" + state.counts.persons : "", state.open, state.view, state.mode, state.period, state.message, p ? [p.done, p.timedOut, p.at].join(":") : "", state.pending].join("|");
+    fsFont();
+    const sig = [state.font || "", diag(), state.rows.length, state.responses, state.counts ? state.counts.ordinances + "/" + state.counts.persons : "", state.open, state.view, state.mode, state.period, state.message, state.kept ? state.kept.at : 0, p ? [p.done, p.timedOut, p.at].join(":") : "", state.pending].join("|");
     const existing = all(`[${ATTR}="panel"]`);
     const placed = existing.length === 1 && (anchor.where === "afterend" ? anchor.node.nextElementSibling === existing[0] : existing[0].nextElementSibling === anchor.node);
     if (placed && sig === state.sig) return;
@@ -951,6 +1106,7 @@
     L.push(`FamilySearch's counts: ${c ? `${c.ordinances} ordinances, ${c.persons} people` : "not heard"}`);
     L.push(`rows kept: ${state.rows.length}; counted: ${sum.total} ordinances, ${sum.people} people`);
     L.push(p ? `load: ${p.timedOut ? "TIMED OUT after" : "took"} ${(p.ms / 1000).toFixed(1)} s from the press to the last response; ${state.responses - p.responses0} response(s)` : "load: Load summary was not pressed (rows heard from the page's own requests)");
+    if (state.kept && !loadedAll()) L.push(`shown from the figures kept for this tab, loaded ${Math.round((nowMs() - state.kept.at) / 60000)} min ago (FamilySearch's totals unchanged); the rows themselves are not in memory`);
     if (p) L.push(`FamilySearch's CSV file: ${p.csvHeld ? "held back (not saved)" : "NOT held back — it was saved, or FamilySearch saves it another way now"}`);
     L.push(`range: ${sum.range ? fmtDay(sum.range.from) + " to " + fmtDay(sum.range.to) : "none"}`);
     L.push(`dates: read from the shown text ${sum.dates.text}, from performedDate ${sum.dates.raw}, not read ${sum.dates.none}; text and performedDate disagree on ${sum.dates.differ}${sum.dates.differSample ? " (e.g. " + sum.dates.differSample + ")" : ""}`);
@@ -1011,7 +1167,15 @@
   function tick() {
     const s = settingsOf();
     if (s && s.loaded === false) return;
-    if (!enabled() || !isCompletedPage()) {
+    const on = enabled();
+    if (!on && !state.cleared) {
+      state.cleared = true; // switched off: nothing of the summary stays in this tab's storage
+      dropKept();
+    }
+    if (on) state.cleared = false;
+    if (!on || !isCompletedPage()) {
+      state.visit = false;
+      state.auto = null;
       if (state.wasOn) {
         state.wasOn = false;
         removeAll();
@@ -1019,7 +1183,10 @@
       return;
     }
     state.wasOn = true;
-    takeHash();
+    if (!state.visit) {
+      state.visit = true;
+      if (state.autoLoad) arm();
+    }
     ping();
     sync();
     autoStep();
@@ -1033,7 +1200,10 @@
       if (!e.data || e.data.source !== FROM_PAGE || e.data.type !== "FSSE_COMPLETED") return;
       receive(e.data);
       try {
-        if (enabled() && isCompletedPage()) sync();
+        if (enabled() && isCompletedPage()) {
+          sync();
+          autoStep();
+        }
       } catch (err) {
         console.warn("[FSSE] completed sync failed", err);
       }
@@ -1043,8 +1213,8 @@
 
   FSSE.completed = {
     ATTR, TYPES, DOWNLOAD_ID, QUIET_MS, LOAD_TIMEOUT_MS, typeIndex, sexOf, parseDateText, parseDateRaw, rowDate, countryOf, centuryOf,
-    HASH, AUTO_WAIT_MS, CSV_GRACE_MS, holdCsv, COLORS, GENDER, summarize, periods, yearsOf, niceStep, heatOf, receive, checkPress, isCompletedPage, enabled, findDownload, findAnchor,
-    headline, loadedAll, pressLoad, build, sync, removeAll, findingsText, copyFindings, tick, _state: state,
+    AUTO_WAIT_MS, KEPT_KEY, KEPT_TTL_MS, KEPT_WAIT_MS, keep, readKept, dropKept, keptVerdict, autoStep, CSV_GRACE_MS, holdCsv, COLORS, GENDER, summarize, periods, yearsOf, niceStep, heatOf, receive, checkPress, isCompletedPage, enabled, findDownload, findAnchor,
+    headline, droppedNote, loadedAll, pressLoad, build, sync, removeAll, findingsText, copyFindings, tick, _state: state,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FSSE.completed;
 })();

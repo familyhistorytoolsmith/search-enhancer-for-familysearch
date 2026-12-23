@@ -3281,22 +3281,10 @@
         return labsRowState() === false ? x.optInUrl : x.pageUrl;
       },
     },
-    // ---- v1.0.42: "Completed Summary", right after FamilySearch's own "Completed" (Kevin,
-    // 2026-12-22: the summary "could perhaps be a new menu selection named Completed Summary").
-    // It opens Temple › Completed with #fsse-summary, which completed.js takes as "load the
-    // summary now". `setting` (new field): the row exists only while that settings switch is on
-    // — the panel and its link are ONE feature with one switch, so there is no site.<id> entry.
-    {
-      id: "completed-summary",
-      section: "temple",
-      setting: "temple.completed",
-      mark: true,
-      sameTab: true,
-      label: "Completed Summary",
-      anchorLabel: ["Completed", "Shared with Temple"],
-      position: "after",
-      tooltip: "A summary of the ordinances completed from your reservations: by year, ordinance, gender and temple. Opens Temple › Completed and loads it there; no file is saved.",
-      buildUrl: () => "https://www.familysearch.org/en/temple/completed#fsse-summary",
-    },
+    // (v1.0.42–45 had a fifth temple row here, "Completed Summary" after FamilySearch's own
+    // "Completed", opening /en/temple/completed#fsse-summary. REMOVED in v1.0.46 at Kevin's word,
+    // 2026-12-22: "I would like to have the user click into "Completed" in order to see the
+    // dashboard summary. This will keep the Temple menu from growing too much in length." Do not
+    // add rows to the Temple menu for things an existing entry already leads to.)
   ];
 })();

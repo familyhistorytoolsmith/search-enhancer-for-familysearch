@@ -112,12 +112,12 @@
     // window is a select; its values are day counts as strings.
     { key: "temple.extend", group: "temple", label: "Extend reservations", hint: "Display the number of days left when viewing My Reservations along with an “Extend” link which will un/reserve the selected relative.", default: true },
     { key: "temple.extendDays", group: "temple", label: "Offer an extension when a reservation expires within", hint: "Outside this window a row shows only the days left.", hintBelowLabel: true, type: "select", default: "14", choices: EXTEND_DAYS },
-    // v1.0.41 — the "Completed summary" on Temple › Completed (completed.js) and, v1.0.42, its
-    // "Completed Summary" link in the Temple menu. Off by default while it was being verified
+    // v1.0.41 — the "Completed summary" on Temple › Completed (completed.js; v1.0.42–45 it also had
+    // a "Completed Summary" link in the Temple menu). Off by default while it was being verified
     // (v1.0.41–44); ON by default since v1.0.45 (Kevin, 2026-12-22: "the default will be ON") — a
     // stored "off" stays off.
-    { key: "temple.completed", group: "temple", label: "Completed summary", hint: "On Temple › Completed, a summary of the ordinances completed from your reservations, with a Completed Summary link in the Temple menu. Nothing is kept after the tab closes.", default: true },
-    { key: "debug", group: "advanced", label: "Console diagnostics", hint: "Write the extension's [FSSE] messages to the DevTools console — for a bug report, filter the console by FSSE and paste the lines.", default: false },
+    { key: "temple.completed", group: "temple", label: "Completed summary", hint: "On Temple › Completed, a summary of the ordinances completed from your reservations: charts by year, month, ordinance, gender and temple. Nothing is kept after the tab closes.", default: true },
+    { key: "debug", group: "advanced", label: "Console diagnostics", hint: "Write the extension's [FSSE] messages to the DevTools console — for a bug report, filter the console by FSSE and paste the lines. Also shows a Copy the findings button in the Completed Summary's table view.", default: false },
     // v1.0.6 — the two center menus without the drive (Kevin, 2026-11-14); content.js / inject.js simulateCenterRows.
     { key: "test.center", group: "advanced", label: "Simulate a FamilySearch Center", hint: "For testing: adds stand-ins for the two rows FamilySearch lists only on a FamilySearch Center's network, so the Ancestry Institution and MyHeritage Library Edition menus can be looked at anywhere. Their searches open the institution sites, which let you in only at a center.", default: false },
     // v1.0.10 — off = the row link is the real run. Read strictly (=== false) by extend.js: anything

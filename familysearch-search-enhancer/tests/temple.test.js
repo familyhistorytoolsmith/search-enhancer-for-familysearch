@@ -21,11 +21,14 @@ const foo = byId("family-ordinance-opportunities");
 const ro = byId("remaining-ordinances");
 const fro = byId("family-remaining-ordinances");
 const all = [to, foo, ro, fro];
-const cs = byId("completed-summary");
 
 check("four temple sites exist, all section: temple", all.every((s) => !!s && s.section === "temple"));
 check("every other site has NO section (search panel default)", FSSE.SITES.every((s) => s.section === "temple" || s.section == null));
-check("the temple rows: those four and, since v1.0.42, Completed Summary", FSSE.SITES.filter((s) => s.section === "temple").map((s) => s.id).join(",") === "temple-opportunities,family-ordinance-opportunities,remaining-ordinances,family-remaining-ordinances,completed-summary");
+// v1.0.46 (Kevin, 2026-12-22): the "Completed Summary" row of v1.0.42–45 is gone — "I would like to have the user click into
+// "Completed" in order to see the dashboard summary. This will keep the Temple menu from growing too much in length."
+check("the temple rows are those four and no other (the Completed Summary row of v1.0.42–45 was removed)",
+  FSSE.SITES.filter((s) => s.section === "temple").map((s) => s.id).join(",") === "temple-opportunities,family-ordinance-opportunities,remaining-ordinances,family-remaining-ordinances" &&
+  !byId("completed-summary") && FSSE.SITES.every((s) => !/completed/i.test(s.id + " " + s.label) && !s.setting));
 check("no person dependence: no applies, buildUrl on all four", all.every((s) => !s.applies && typeof s.buildUrl === "function"));
 check("sameTab on all four (native-link behavior, v0.2.65)", all.every((s) => s.sameTab === true));
 check("no other site uses sameTab (searches keep opening new tabs)", FSSE.SITES.every((s) => s.sameTab !== true || s.section === "temple"));
@@ -52,12 +55,5 @@ check("only the Labs-experiment row carries describe + confirmText (the campaign
 // so a user who never knew the Temple menu can tell them from FamilySearch's own entries. The
 // icon itself is drawn by inject.js (tests/layout.test.js); here: which sites ask for it.
 check("mark: true on the four Temple rows and on no other site", all.every((s) => s.mark === true) && FSSE.SITES.every((s) => s.mark !== true || s.section === "temple"));
-// v1.0.42 (Kevin, 2026-12-22): "Completed Summary" right after FamilySearch's own "Completed" —
-// the link of the Completed summary (src/completed.js), switched with it.
-check("Completed Summary: a temple row after FamilySearch's own Completed, same tab, marked, no person needed",
-  !!cs && cs.section === "temple" && cs.label === "Completed Summary" && cs.anchorLabel[0] === "Completed" && cs.position === "after" && cs.sameTab === true && cs.mark === true && !cs.applies && !cs.confirmText);
-check("Completed Summary opens Temple › Completed with the mark completed.js loads the summary on", cs.buildUrl({}, {}) === "https://www.familysearch.org/en/temple/completed#fsse-summary" && cs.buildUrl({}, {}).endsWith(require(path.join(SRC, "completed.js")).HASH));
-check("Completed Summary belongs to the Completed summary's switch (one feature, one switch)", cs.setting === "temple.completed" && FSSE.SITES.every((s) => !s.setting || s === cs));
-check("its tooltip describes the summary, says that no file is saved (v1.0.43), and names no URL", /completed from your reservations/.test(cs.tooltip) && /no file is saved/.test(cs.tooltip) && !cs.tooltip.includes("familysearch.org"));
 
 process.exit(fails ? 1 : 0);

@@ -192,9 +192,9 @@
   // exists only while open, so a cleanup that waited for a found section would leave a
   // switched-off menu's row in place (and the native row hidden) until the user opened it.
   const prunedSeen = {};
-  // A site is on unless its own switch is off; a site that names a `setting` (v1.0.42 — the
-  // Temple menu's "Completed Summary" link belongs to the Completed summary's switch) is on only
-  // while that switch is.
+  // A site is on unless its own switch is off; a site that names a `setting` is on only while
+  // that settings switch is (v1.0.42 — built for the Temple menu's "Completed Summary" link, which
+  // was removed again in v1.0.46; no site names one now).
   function siteOn(site) {
     return FSSE.settings.siteEnabled(site.id) && (!site.setting || FSSE.settings.get(site.setting) === true);
   }

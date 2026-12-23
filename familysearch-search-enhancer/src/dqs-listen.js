@@ -441,6 +441,16 @@
     // v1.0.41 — the Completed list: page memory only, posted once the isolated script asked.
     const compCache = new Map(); // key → slim row
     let compCounts = null; // { ordinances, persons } from the page's counts request
+    // v1.0.47 — what lets completed.js tell whether figures it kept for this tab are still the
+    // list's: a tag of the signed-in user (never the id itself) and of the list's newest entry,
+    // as the grouped view and the plain list each show it on their first page.
+    let compUser = "";
+    const compHeads = { grouped: "", list: "" };
+    const tag = (s) => {
+      let h = 2166136261;
+      for (const ch of String(s)) h = Math.imul(h ^ ch.codePointAt(0), 16777619) >>> 0;
+      return h.toString(16);
+    };
     let compShape = "";
     let compSubscribed = false;
     let compPending = 0; // completed-ordinances requests of the page still under way
@@ -449,6 +459,8 @@
     const compState = () => ({
       rows: Array.from(compCache.values()),
       counts: compCounts,
+      user: compUser,
+      heads: { grouped: compHeads.grouped, list: compHeads.list },
       shape: compShape,
       pending: compPending,
       responses: compResponses,
@@ -474,9 +486,17 @@
       const t = compTrace.get(compKey(method, u));
       if (t && !t.shape) t.shape = json === null ? `not JSON (${String(text || "").length} chars)` : shapeOf(json, 500, 2, COMP_SAFE);
       const m = COMP_RE.exec(u);
-      if (json === null || !m || groupedQuery(m[1])) return;
+      if (json === null || !m) return;
       const rows = completedRowsOf(json);
       if (!rows) return;
+      const grouped = groupedQuery(m[1]);
+      const first = rows[0];
+      if (first && !/(?:^|&)page=(?!1(?:&|$))/i.test(m[1] || "")) {
+        const id = first.rtoId || first.id || "";
+        if (id) compHeads[grouped ? "grouped" : "list"] = tag(id);
+      }
+      if (first && first.userCisId && !compUser) compUser = tag(first.userCisId);
+      if (grouped) return; // one row per person: not what the summary counts
       for (const r of rows) {
         const s = slimCompleted(r);
         if (!s || !s.key) continue;
@@ -533,6 +553,8 @@
       traceShape(method, u, json === null ? `not JSON (${String(text || "").length} chars)` : shapeOf(json, 600, 3));
       if (json === null || RES_POPUP_RE.test(u)) return;
       if (COUNTS_RE.test(u)) {
+        const who = /\/reservations\/list\/([^/?#]+)\/counts/i.exec(u);
+        if (who) compUser = tag(decodeURIComponent(who[1]));
         const n = (v) => (typeof v === "number" && isFinite(v) ? v : null);
         if (n(json.completedOrdinances) != null) {
           compCounts = { ordinances: json.completedOrdinances, persons: n(json.completedOrdinancePersons) };
