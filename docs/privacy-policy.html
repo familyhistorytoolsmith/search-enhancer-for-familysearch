@@ -30,10 +30,10 @@
 <body>
 <main>
 <h1>Privacy Policy — Search Enhancer for FamilySearch</h1>
-<p class="meta">Chrome extension, version 1.0.58 and later · last updated 22 December 2026</p>
+<p class="meta">Chrome extension, version 1.1.0 and later · last updated 23 December 2026</p>
 
 <div class="note">
-<p><strong>In one paragraph.</strong> The extension runs entirely inside your own browser. It reads the FamilySearch page you are looking at and adds search links and research aids to it. It has no server, no account, no analytics and no telemetry, and it collects nothing about you. The only things that ever leave your browser happen when <em>you click</em>: the search you open on the site you chose, the place name sent to a free map geocoder when you click a map link, and the Google map shown on the map page. Two features act on FamilySearch's own pages for you, by pressing FamilySearch's own buttons: extending a temple reservation, only when you ask and confirm, and loading the list behind the summary when you open the Completed temple ordinances page. It stores a few things on your own device, listed below, and nothing anywhere else.</p>
+<p><strong>In one paragraph.</strong> The extension runs entirely inside your own browser. It reads the FamilySearch page you are looking at and adds search links and research aids to it. It has no server, no account, no analytics and no telemetry, and it collects nothing about you. The only things that ever leave your browser happen when <em>you click</em>: the search you open on the site you chose, the place name sent to a free map geocoder when you click a map link, and the Google map shown on the map page. Two features act on FamilySearch's own pages for you, by pressing FamilySearch's own buttons: extending a temple reservation, only when you ask and confirm, and loading the list behind the summary when you open the Completed temple ordinances page. It stores a few things on your own device, listed below, and nothing anywhere else. One of them is a file you ask for: the Completed summary saves its figures as a file on your computer when you press its download button.</p>
 </div>
 
 <h2>What the extension does</h2>
@@ -71,14 +71,16 @@
   <tr><td>Your temple reservations as the reservations page itself loaded them</td><td>Memory only, while the page is open</td><td>To show the days left, to know which ordinances are reserved by you, and to count them for the summary on that list</td></tr>
   <tr><td>Your completed ordinances as the Completed page itself loaded them, without names</td><td>Memory only, while the page is open</td><td>To count them for the summary</td></tr>
   <tr><td>The summary's figures: counts per month, ordinance, gender, temple, country and century. No names, no FamilySearch IDs, no list of ordinances</td><td><code>sessionStorage</code> of that FamilySearch tab — gone when the tab closes; dropped after 12 hours, when FamilySearch's totals change, when another user signs in, and when the feature is switched off</td><td>So that opening the Completed page again in the same tab shows the summary at once, without loading the list again</td></tr>
+  <tr><td>A file of the Completed summary's figures (the same counts as above, with the date; no names, no FamilySearch IDs, no list of ordinances), only when you press <strong>Download summary (CSV)</strong></td><td>Your computer's Downloads folder, where your browser saves it. It is an ordinary file and stays until you delete it</td><td>So you can keep a snapshot: FamilySearch's own list drops what is older than about two years</td></tr>
   <tr><td>While a reservation is being extended: that relative's name and FamilySearch ID, the ordinances, and a note of each step taken</td><td><code>sessionStorage</code> of that FamilySearch tab — dropped 15 minutes after the last step at the latest, and when the tab closes</td><td>So the work carries on from the reservations list to the relative's Ordinances tab and back, and can report what was done</td></tr>
 </table>
-<p>Removing the extension deletes all of this (Chrome removes an uninstalled extension's storage). The extension never writes to your FamilySearch tree or to any other site. The one thing it changes on FamilySearch is a temple reservation you ask it to extend, through FamilySearch's own buttons and only after you confirm.</p>
+<p>Removing the extension deletes all of this (Chrome removes an uninstalled extension's storage), except a summary file you saved yourself, which is yours to delete. On a shared computer, delete such a file when you are done. The extension never writes to your FamilySearch tree or to any other site. The one thing it changes on FamilySearch is a temple reservation you ask it to extend, through FamilySearch's own buttons and only after you confirm.</p>
 
 <h2>Personal data</h2>
 <ul>
   <li><strong>About you:</strong> none is collected, stored or transmitted. The extension does not know who you are.</li>
   <li><strong>About the people in the tree:</strong> what the extension reads belongs to FamilySearch Family Tree, which you view under your own FamilySearch account and FamilySearch's terms. Family Tree shows living people only to the account that entered them; the extension treats a person marked Living like any other except that it offers no death searches. Tree data stays in your browser except as part of a search you launch.</li>
+  <li><strong>If you write to us:</strong> when extending a reservation finishes or stops, its bar has a <strong>Copy the findings</strong> button and names our e-mail address for the case that something went wrong. The extension sends nothing itself: the findings reach us only if you paste them into an e-mail and send it. They contain the relative's name and FamilySearch ID, the ordinances concerned and a note of each step taken, and nothing about your sign-in. We use them only to look into the problem and to reply to you.</li>
   <li><strong>Sale or sharing:</strong> never. There is nothing to sell and no one to share it with.</li>
   <li><strong>Children:</strong> the extension is not directed at children and collects no data from anyone.</li>
 </ul>
@@ -93,6 +95,7 @@
 
 <h2>Changes to this policy</h2>
 <p>If the extension ever changes what it reads, stores or sends, this page will be updated and the version number at the top raised before that version is published. The Chrome Web Store listing links to this page.</p>
+<p>23 December 2026, version 1.1.0: two things were added to this page. The Completed summary can save its figures as a file on your computer, only when you press its download button (figures only; the file stays until you delete it). And the bar that closes a reservation extension now names our e-mail address for a report you may choose to send (what such a report contains, and that the extension sends nothing itself).</p>
 <p>22 December 2026, version 1.0.58: the Reservations summary was added to this page (it counts the reservations list the page itself loaded, including each person's sex and years of life and the state of each ordinance; it sends nothing, presses nothing and keeps nothing once the page is left).</p>
 <p>22 December 2026, version 1.0.45: the Completed summary was added to this page (what it reads on the Completed list, that it presses FamilySearch's own Download List button when that page opens, and that only its totals are kept, in the tab, until the tab closes).</p>
 <p>28 November 2026, version 1.0.30: the temple reservation aid was added to this page (what it reads, what it keeps while it works, and that it presses FamilySearch's own buttons). Earlier versions do everything else described here and nothing more.</p>

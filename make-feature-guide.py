@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.0.58"
+VERSION = "1.1.0"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -495,7 +495,9 @@ story += block(heading("Temple reservations that are about to expire (signed-in 
     "front while it works, about half a minute.",
     "Before it unreserves anything it checks whether FamilySearch would refuse the new request (possible duplicates of a "
     "parent or spouse, for example) and stops with nothing changed. No check catches every case: should FamilySearch refuse "
-    "after the unreserve, a red banner says so, and the ordinances stay unreserved until you press Request yourself.",
+    "after the unreserve, a red bar says so, and the ordinances stay unreserved until you press Request yourself.",
+    "A green bar with the word <b>Success</b> and the new expiry date means it is done: close it with the × on its right. "
+    "If something went wrong, press <b>Copy the findings</b> on the bar and e-mail them to familyhistorytoolsmith@gmail.com.",
     "It is on unless you switch it off: <i>Extend reservations</i> under <i>Temple menu</i> on the settings page.",
 ])
 
@@ -524,6 +526,8 @@ story += block(heading("Completed summary: the ordinances completed from your re
     "These are ordinances completed <i>from your reservations</i> — names shared with the temple are completed by others — so it "
     "is not a personal tally. The extension reads the list FamilySearch’s own page loads (it presses the page’s own "
     "<i>Download List</i> button; no file is saved) and keeps only its totals, in that tab, until the tab closes.",
+    "<b>Download summary (CSV)</b> saves the figures (no names, no IDs) as a dated file for a spreadsheet — a snapshot to "
+    "keep, since FamilySearch’s list drops what is older than about two years. On a shared computer, delete the file afterwards.",
     "It is on unless you switch it off: <i>Completed summary</i> under <i>Temple menu</i> on the settings page.",
 ])
 story += figure("guide-completed-summary.png",

@@ -24,6 +24,7 @@ const HARNESS = `<!doctype html>
 <style>html,body{margin:0;background:#ffffff} #wrap{box-sizing:border-box;width:${W}px;padding:6px 20px 0}</style></head>
 <body><div id="wrap"></div>
 <script>window.FSSE = { log() {} };</script>
+<script src="panel.js"></script>
 <script src="completed.js"></script>
 <script>
   // Invented rows: a list from 4 January 2025 to 18 December 2026.
@@ -64,7 +65,8 @@ if (!fs.existsSync(CHROME)) {
   process.exit(1);
 }
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "fsse-completed-picture-"));
-fs.copyFileSync(path.join(HERE, "familysearch-search-enhancer", "src", "completed.js"), path.join(tmp, "completed.js"));
+// (panel.js first: since 1.0.53 the summaries' shared look lives there, and completed.js draws nothing without it)
+for (const name of ["panel.js", "completed.js"]) fs.copyFileSync(path.join(HERE, "familysearch-search-enhancer", "src", name), path.join(tmp, name));
 fs.writeFileSync(path.join(tmp, "harness.html"), HARNESS);
 const shot = path.join(tmp, NAME);
 const url = "file:///" + path.join(tmp, "harness.html").replace(/\\/g, "/");
