@@ -19,11 +19,12 @@ Facts behind the choices (read off Google's dashboard docs 2026-10-30) are in CL
 
 Upload the newest `search-enhancer-for-familysearch-v<version>.zip`, built by `build-store-zip.ps1` at the
 repo root (manifest.json at the zip root; the script checks that) — the same file a GitHub Release
-carries. Newest: `search-enhancer-for-familysearch-v1.0.34.zip` (built 2026-12-14, SHA-256
-`E4915FBC632928AD644044F3DE329BE44D3A6D4E62954678E4280E02DDF15814` — British Newspaper Archive
-entries in the Newspapers menu; map pins in the side panel of a tree view; no pin on the merge
-page's "Family members" line). NOT yet uploaded to the store. The store copy is 1.0.30 (built
-2026-11-28, submitted that day, seen live 2026-12-07; the publication day was not noted).
+carries. Newest: `search-enhancer-for-familysearch-v1.1.0.zip` (built 2026-12-23, SHA-256
+`E9B88191345CD7A31E415CCC97D7EC11CCBFA2DEBAC37077555411E0ACB5A615` — the Completed Summary with its
+CSV download, the Reservations Summary, Extend reservations with its Success / Stopped bars and
+one tick box for a whole card, the icon on the added Temple links, NewspaperArchive entries).
+NOT yet uploaded to the store. The store copy is 1.0.34 (read off the public store page on
+2026-12-23).
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
@@ -158,10 +159,10 @@ Adds pre-filled genealogy record searches and research aids to FamilySearch Fami
 Saves the user's settings (which menus and features are on, the regional Ancestry / Findmypast site they subscribe to) and, per person whose Sources tab the user opened, the titles of the sources already attached to that person, so searches whose collection is already attached can be marked; and the short list of FamilySearch Labs experiments the user has turned on, as the FamilySearch page itself last reported it, so the Temple menu's Labs link knows whether to open the experiment or offer to turn it on first. Stored in the browser only; nothing is sent anywhere.
 ```
 
-**Host permission justification** (the four content-script hosts):
+**Host permission justification** (the four content-script hosts; the dashboard's box takes 1,000 characters at most — found 2026-12-23, when the 1,459-character version was refused; this one is 972):
 
 ```
-www.familysearch.org: the extension reads the person page the user is viewing (name, dates, places, family, attached-source titles) and adds its search rows, map links and tooltip there; for church members it also adds four links to the Temple menu and, on the Temple reservations list, the days left and an Extend link that presses FamilySearch's own Unreserve and Request buttons for one relative after the user confirms (no request of the extension's own) and a summary of the user's reservations, counted from the list that page itself loads (no request of the extension's own; nothing is kept), and on the Temple Completed list a summary of the completed ordinances, shown when the user opens that page and counted from the list the page itself loads when the extension presses FamilySearch's own Download List button (no request of the extension's own; only the totals are kept, in that tab's session storage, until the tab closes; a CSV file of those totals, without names or IDs, is saved only when the user presses the summary's download button). www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: these sites have no search URLs. When the user clicks one of the extension's search entries, a small script on that site fills the site's own search form with the parameters carried in the URL fragment and presses Search — only for a search the user launched from FamilySearch; it does nothing when the user browses those sites themselves.
+www.familysearch.org: reads the person page the user is viewing (names, dates, places, sources) and adds its search rows, map links and tooltip. For church members it also adds four links to the Temple menu; on the Temple reservations list, the days left, a summary, and an Extend link that presses FamilySearch's own Unreserve and Request buttons after the user confirms; on the Temple Completed list, a summary counted from the list the page loads when the extension presses FamilySearch's own Download List button. It makes no request of its own there; only the summary's totals are kept, in the tab's session storage, and a CSV file of them is saved only on the user's click. www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: these sites have no search URLs, so when the user clicks one of the extension's search entries a small script fills the site's own form from the URL fragment and presses Search. It does nothing when the user browses those sites.
 ```
 
 **Are you using remote code?** No. (The map page embeds Google Maps in an iframe; no script is loaded from outside the package.)
