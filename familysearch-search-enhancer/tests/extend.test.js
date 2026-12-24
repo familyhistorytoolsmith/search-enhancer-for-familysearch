@@ -432,7 +432,7 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   loc.pathname = "/en/temple/reservations/";
   buildList();
   const fin = stepType();
-  check("there the run ends: the job is gone, a banner sums up — nothing was changed", fin === "finish" && E.loadJob() === null && !session.has(E.JOB_KEY) && /rehearsal finished, nothing changed — Samuel Roberts: Unreserve — dialog found; Request — no Request button/.test(ours("banner")[0].textContent) && submitPressed === 0, ours("banner")[0] && ours("banner")[0].textContent);
+  check("there the run ends: the job is gone, a banner sums up — nothing was changed", fin === "finish" && E.loadJob() === null && !session.has(E.JOB_KEY) && ours("banner")[0].querySelectorAll("strong")[0].textContent === "Rehearsal finished, nothing changed" && / — Samuel Roberts: Unreserve — dialog found; Request — no Request button/.test(ours("banner")[0].textContent) && /Close this bar with the × on the right\./.test(ours("banner")[0].textContent) && !/gmail/.test(ours("banner")[0].textContent) && submitPressed === 0, ours("banner")[0] && ours("banner")[0].textContent);
   check("with no job a step does nothing", E.step((t += 200)) === null);
 
   // v1.0.9 — the findings travel with the job (the console of the Ordinances tab is gone by the
@@ -446,7 +446,7 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   await wait();
   const found = copied[0] || "";
   check("the findings: a header, the summary, the page's data and requests, then every step of the run in order",
-    copied.length === 1 && /^Search Enhancer for FamilySearch v.* — extend-reservation rehearsal findings\nrehearsal finished, nothing changed — /.test(found) && /request seen: GET .*reservations\/list\/<user>/.test(found) &&
+    copied.length === 1 && /^Search Enhancer for FamilySearch v.* — extend-reservation rehearsal findings\nRehearsal finished, nothing changed — /.test(found) && /request seen: GET .*reservations\/list\/<user>/.test(found) &&
     found.indexOf("rehearsal started for L7M5-WLQ \"Samuel Roberts\" [I, E]") >= 0 && found.indexOf("rehearsal started for L7M5-WLQ \"Samuel Roberts\" [I, E]") < found.indexOf("Ordinances tab of L7M5-WLQ — markers") && found.indexOf("Ordinances tab of L7M5-WLQ — markers") < found.indexOf("dialog \"unreserve-form\""), found);
   check("…including what was logged on the Ordinances tab: the list row's texts, the page's markers, each press, the dialog, each result",
     /list row of L7M5-WLQ \(found by marker\), its texts in order: Samuel Roberts \| 1849–Deceased • L7M5-WLQ \| B \| Completed/.test(found) && /step "unreserve-open": pressing unreserveOpener <button> #ordinance-unreserve-button "Unreserve"/.test(found) &&
@@ -460,7 +460,7 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   E.startJob(E.model().byPid.get("L7M5-WLQ"));
   E.step((t += 200));
   ours("banner")[0].querySelectorAll("button")[0].click();
-  check("Stop ends the run at once in a rehearsal and says nothing was changed", E.loadJob() === null && /stopped — Stop pressed; nothing was changed/.test(ours("banner")[0].textContent));
+  check("Stop ends the run at once in a rehearsal and says nothing was changed", E.loadJob() === null && ours("banner")[0].querySelectorAll("strong")[0].textContent === "Stopped" && / — Stop pressed; nothing was changed/.test(ours("banner")[0].textContent));
   E.saveJob(E.newJob({ pid: "AAAA-111", name: "A", ords: [], expires: null }, 5000), 5000);
   check("a job left over from more than 15 minutes ago is dropped, not resumed", E.loadJob(5000 + 14 * 60000) !== null && E.loadJob(5000 + 16 * 60000) === null && !session.has(E.JOB_KEY));
 
@@ -732,8 +732,17 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   body.querySelectorAll("p")[1].textContent = "Expires: " + inDays(120);
   runUntil(() => E.loadJob() === null);
   const sum = ours("banner")[0].textContent;
-  check("there the run ends with one line: the new expiry date read from the list (v1.0.24 — FamilySearch's term sentence is no longer quoted)",
-    E.loadJob() === null && sum.includes(`Search Enhancer: extended — Alfred Robert Darley: SP, new expiry date ${inDays(120)} (was ${inDays(5)}). `) && !/120 days|The button copies/.test(sum), sum);
+  const endBar = ours("banner")[0];
+  check("there the run ends: \"Success\" in bold, what was done and the new expiry date read from the list (FamilySearch's term sentence is not quoted)",
+    E.loadJob() === null && endBar.querySelectorAll("strong")[0].textContent === "Success" && sum.includes(` — Alfred Robert Darley: SP unreserved and reserved again. New expiry date ${inDays(120)} (was ${inDays(5)}). `) && !/120 days|The button copies/.test(sum), sum);
+  const hint = ours("banner-hint")[0];
+  check("v1.0.61 — the closing bar of a finished run is green, not the working yellow, and a second line says what to do next: close it, or copy the findings and e-mail them",
+    /#e6f4ea/.test(endBar.style.cssText) && !/#fff4ce/.test(endBar.style.cssText) && !!hint && /All done — close this bar with the × on the right\. If something looks wrong, press /.test(hint.textContent) && / and e-mail them to /.test(hint.textContent) &&
+    hint.querySelectorAll("a")[0].textContent === "familyhistorytoolsmith@gmail.com" && /^mailto:familyhistorytoolsmith@gmail\.com\?subject=/.test(hint.querySelectorAll("a")[0].getAttribute("href")) &&
+    endBar.querySelectorAll("button").some((b) => b.textContent === "×" && b.title === "Close this bar"), hint && hint.textContent);
+  check("v1.0.62 — the Copy the findings button sits inside that sentence, where it is named; the first line has no button of its own",
+    hint.querySelectorAll("button").length === 1 && hint.querySelectorAll("button")[0].textContent === "Copy the findings" && endBar.querySelectorAll("button").length === 2 &&
+    endBar.children.filter((c) => c.tagName === "BUTTON").length === 1, endBar.children.map((c) => c.tagName).join(","));
   check("…and the steps of the run can be copied", ours("banner")[0].querySelectorAll("button")[0].textContent === "Copy the findings" && /pressing unreserveSubmit <button> #unreserve-submit-button "Unreserve" — for SP/.test(E.findingsText(E._state.lastJob)) && /pressing tick box G7W9-WCV_SEALING_TO_SPOUSE_LRBK-W8Y/.test(E.findingsText(E._state.lastJob)) && /run findings/.test(E.findingsText(E._state.lastJob)));
 
   // ---- a second fake tab, and what a stop says (v1.0.22: one relative per run) ----
@@ -820,7 +829,7 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
     (() => { const a = A(mkS("unreserve-set"), sSn(Object.assign({ unreserveBoxes: [sbx("L7M5-WLQ_INITIATORY", true)], unreserveLetters: ["I", "E"] }, uOpen))); return a.type === "fail" && a.stage === "before" && /lists E but no tick box was recognised/.test(a.reason); })());
   const sumJob = sReleased("return", { i: 1, results: [{ ok: true, now: "26 November 2028", missing: ["E"] }] });
   check("safety net 2 — after the run: something reserved before that the list does not show as reserved again is called out, in capitals",
-    E.summaryText(sumJob) === "extended — Samuel Roberts: I, E, new expiry date 26 November 2028 (was 3 January 2027). CHECK: E is NOT shown as reserved now — open this relative's Ordinances tab and press Request if needed.", E.summaryText(sumJob));
+    E.summaryText(sumJob) === "Check needed — Samuel Roberts: I, E unreserved and reserved again. New expiry date 26 November 2028 (was 3 January 2027). CHECK: E is NOT shown as reserved now — open this relative's Ordinances tab and press Request if needed.", E.summaryText(sumJob));
   // v1.0.23 — the dialog's "120 days" sentence can be about ANOTHER ordinance in it (one the temple
   // holds, left unticked). v1.0.24 — so the summary never quotes it: the new date is the message.
   const far = E.fmtDate(new Date(Date.now() + 730 * 864e5));
@@ -828,8 +837,65 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   const TERM = "You may reserve these ordinances, and then you have 120 days to complete them.";
   const termJob = (now) => { const j = sReleased("return", { i: 1, results: [{ ok: true, now }] }); j.queue[0].term = TERM; return E.summaryText(j); };
   check("the term sentence of FamilySearch's dialog is not in the summary, whatever the new date: one line with the dates",
-    termJob(near) === `extended — Samuel Roberts: I, E, new expiry date ${near} (was 3 January 2027).` && termJob(far) === `extended — Samuel Roberts: I, E, new expiry date ${far} (was 3 January 2027).` &&
-    (() => { const j = sReleased("return", { i: 1, results: [{ ok: true, now: null }] }); return E.summaryText(j) === "extended — Samuel Roberts: I, E requested again; reload this page to see the new expiry date."; })(), termJob(near) + "\n" + termJob(far));
+    termJob(near) === `Success — Samuel Roberts: I, E unreserved and reserved again. New expiry date ${near} (was 3 January 2027).` && termJob(far) === `Success — Samuel Roberts: I, E unreserved and reserved again. New expiry date ${far} (was 3 January 2027).` &&
+    (() => { const j = sReleased("return", { i: 1, results: [{ ok: true, now: null }] }); return E.summaryText(j) === "Success — Samuel Roberts: I, E unreserved and reserved again. Reload this page to see the new expiry date."; })(), termJob(near) + "\n" + termJob(far));
+  {
+    // v1.0.63 — the findings quote the page's data rows; a holder's name in a cut-off hover text stays out
+    const keep = E._state.lastJob;
+    const was = E._state.shape;
+    E._state.shape = "{baptism:{hoverText:string=Baptism printed. Reserved by Someone Else, inProgressAtTemple:boolean}, sealingsToParents:[1: {hoverText:string=Sealing to Parents printed. Reserved by Another Person}]}";
+    const ft = E.findingsText(keep || mkS("return", { i: 1, results: [{ ok: true }] }));
+    E._state.shape = was;
+    check("the whole findings text leaves out whoever holds a reservation, also inside the page's quoted data (cut off before its full stop)",
+      !/Someone Else|Another Person/.test(ft) && /Reserved by <someone>, inProgressAtTemple:boolean/.test(ft), ft.slice(0, 600));
+  }
+  // ---- v1.0.63: ONE BOX FOR A WHOLE FAMILY NAME CARD (Kevin's run of 2026-12-23: the Unreserve
+  //      dialog's single box, named for the Sealing to Parents, followed by the chips B C I E SP;
+  //      the run stopped before Unreserve — "lists B, C, I, E but no tick box was recognised") ----
+  const GROUP = "L7M5-WLQ_SEALING_TO_PARENTS_AAAA-111_BBBB-222";
+  const ALL5 = ["B", "C", "I", "E", "SP"];
+  const chips = (letters) => letters.map((l) => h("div").add(h("span", l + " printed. Reserved by Someone Else."), h("span", l)));
+  const cardForm = (order) => {
+    const form = h("form").add(h("p", "All selected ordinances will be unreserved and made available to others."), h("span", "L 7 M 5 W L Q"));
+    const box = h("input", "", { type: "checkbox", "data-testid": GROUP });
+    box.checked = true;
+    if (order === "after") form.add(...chips(ALL5), box);
+    else form.add(h("div").add(box, ...chips(ALL5)));
+    form.add(h("span", "Parents"), h("button", "Cancel"), h("button", "Unreserve"));
+    return form;
+  };
+  const g1 = E.boxesOf(cardForm(), ALL5);
+  check("a tick box followed by the chips B C I E SP stands for all five, though its name says Sealing to Parents only — marked as a group",
+    g1.length === 1 && J(g1[0].letters) === J(ALL5) && g1[0].group === true && g1[0].on === true && g1[0].pid === "L7M5-WLQ", J(g1));
+  check("…read by its name alone when the run's ordinances are not given (the Request dialog is read this way)", J(E.boxesOf(cardForm())[0].letters) === J(["SP"]) && !E.boxesOf(cardForm())[0].group);
+  check("…and by its name alone when a letter it would take is NOT one of this relative's reservations (a stray letter in the dialog): the check before Unreserve then stops the run",
+    J(E.boxesOf(cardForm(), ["B", "C", "I", "SP"])[0].letters) === J(["SP"]) && !E.boxesOf(cardForm(), ["B", "C", "I", "SP"])[0].group);
+  check("the dialog's ONLY tick box coming after its letters takes them all the same", J(E.boxesOf(cardForm("after"), ALL5)[0].letters) === J(ALL5) && E.boxesOf(cardForm("after"), ALL5)[0].group === true);
+  const twoForm = h("form").add(h("input", "", { type: "checkbox", "data-testid": PAIR }), h("span", "I"), h("span", "E"), h("input", "", { type: "checkbox", "data-testid": GROUP }), h("span", "SP"));
+  check("boxes that already say what follows them are left as they are: the pair box I, E and a box for SP", J(E.boxesOf(twoForm, ALL5).map((b) => [b.letters, !!b.group])) === J([[["I", "E"], false], [["SP"], false]]), J(E.boxesOf(twoForm, ALL5)));
+  const mkG = (phase, extra) => Object.assign(E.newJob({ pid: "L7M5-WLQ", name: "Samuel Roberts", ords: ALL5.map((letter) => ({ letter })), expires: new Date(2027, 2, 1) }, R0, true), { phase }, extra);
+  const gbx = (id, on, letters, group) => ({ id, on, disabled: false, pid: "L7M5-WLQ", letters, group });
+  const byName = A(mkG("unreserve-set"), sSn(Object.assign({ unreserveBoxes: [gbx(GROUP, true, ["SP"])], unreserveLetters: ALL5 }, uOpen)));
+  check("read by its name alone, the group box still stops the run before Unreserve — nothing changed (what happened to him at 1.0.62)", byName.type === "fail" && byName.stage === "before" && /lists B, C, I, E but no tick box was recognised for them/.test(byName.reason), J(byName));
+  const groupU = A(mkG("unreserve-set"), sSn(Object.assign({ unreserveBoxes: [gbx(GROUP, true, ALL5, true)], unreserveLetters: ALL5 }, uOpen)));
+  check("unreserve-set with the group box: Unreserve is pressed, all FIVE ordinances are recorded as released, and the findings will say the box was read from its place",
+    groupU.target === "unreserveSubmit" && J(groupU.released) === J(ALL5.map((letter) => ({ id: GROUP, letter }))) && groupU.grouped === GROUP + " = B, C, I, E, SP", J(groupU));
+  const gReleased = (phase, extra) => { const j = mkG(phase, extra); j.queue[0].released = groupU.released; return j; };
+  const SS5 = "L7M5-WLQ_SEALING_TO_SPOUSE_CCCC-333";
+  const five = (on) => [gbx("L7M5-WLQ_checkbox", true, []), gbx("L7M5-WLQ_BAPTISM", on, ["B"]), gbx("L7M5-WLQ_CONFIRMATION", on, ["C"]), gbx("L7M5-WLQ_INITIATORY", on, ["I"]), gbx("L7M5-WLQ_ENDOWMENT", on, ["E"]), gbx(GROUP, true, ["SP"])];
+  const r5 = A(gReleased("request-set"), sSn(Object.assign({ reserveBoxes: five(true) }, rOpen)));
+  check("request-set, the five standing apart there (one of them under the group box's own name): ALL five are kept ticked and Request is pressed — the box of that name does not stand for the other four",
+    r5.type === "click" && r5.target === "reserveSubmit", J(r5));
+  const r5off = A(gReleased("request-set"), sSn(Object.assign({ reserveBoxes: five(false) }, rOpen)));
+  check("…a box of the four that is not ticked gets ticked, never left out", r5off.target === "box" && r5off.id === "L7M5-WLQ_BAPTISM" && r5off.toggle === true, J(r5off));
+  const r5ss = A(gReleased("request-set"), sSn(Object.assign({ reserveBoxes: five(true).concat([gbx(SS5, true, ["SS"])]) }, rOpen)));
+  check("…and a Sealing to Spouse that was never reserved is unticked first", r5ss.target === "box" && r5ss.id === SS5, J(r5ss));
+  const r1 = A(gReleased("request-set"), sSn(Object.assign({ reserveBoxes: [gbx("L7M5-WLQ_checkbox", true, []), gbx(GROUP, true, ["SP"])] }, rOpen)));
+  check("request-set, FamilySearch offering the card as ONE box of the same name again: that box stands for all five — Request is pressed", r1.type === "click" && r1.target === "reserveSubmit", J(r1));
+  const mixed = five(true).filter((b) => b.id !== "L7M5-WLQ_ENDOWMENT");
+  const rMix = A(gReleased("request-set", { phaseAt: R0 }), sSn(Object.assign({ reserveBoxes: mixed, now: R0 + 60000 }, rOpen)));
+  check("request-set, four standing apart and the Endowment missing: the box of the group's name is NOT taken for it — Request is not pressed with an ordinance unaccounted for",
+    !(rMix.type === "click" && rMix.target === "reserveSubmit"), J(rMix));
   // the whole run on a fake tab shaped like his findings
   loc.pathname = "/en/temple/reservations/";
   buildList();
@@ -908,7 +974,8 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   runUntil(() => E.loadJob() === null, 80);
   const red = ours("banner")[0].textContent;
   check("Request blocked after the unreserve: the run stops and says, in red, that the ordinance is NOT reserved, with FamilySearch's own reason and what to do",
-    wileyUnreserved === 1 && E.loadJob() === null && /stopped — Robert Ellsworth Wiley: SP is NOT RESERVED\. FamilySearch says: "Please resolve duplicates and data problems before requesting ordinances\."\. Press Request on this page to reserve again\./.test(red) &&
+    wileyUnreserved === 1 && E.loadJob() === null && ours("banner")[0].querySelectorAll("strong")[0].textContent === "Stopped" && / — Robert Ellsworth Wiley: SP is NOT RESERVED\. FamilySearch says: "Please resolve duplicates and data problems before requesting ordinances\."\. Press Request on this page to reserve again\./.test(red) &&
+    /For help, press /.test(red) && / and e-mail them to /.test(red) && /familyhistorytoolsmith@gmail\.com/.test(red) && !/All done/.test(red) && ours("banner-hint")[0].querySelectorAll("button")[0].textContent === "Copy the findings" &&
     /b3261e/.test(ours("banner")[0].style.cssText) && loc.assigned.length === 1, red);
 
   // ---- v1.0.13: a reservation made after the temple took the first one (the row Kevin's console showed) ----
@@ -939,7 +1006,7 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
   runUntil(() => E.loadJob() === null, 20);
   check("…and the run stops there: none of FamilySearch's buttons was pressed, the banner says nothing was changed and why",
     fsPresses === 0 && E.loadJob() === null && trail.join(",") === "goto:request-peek,fail" &&
-    /stopped — Alfred Robert Darley: FamilySearch's data says a parent has possible duplicates \(SP\); it would refuse the request until that is resolved\. Nothing was changed\./.test(ours("banner")[0].textContent), trail.join(",") + " | " + ours("banner")[0].textContent);
+    / — Alfred Robert Darley: FamilySearch's data says a parent has possible duplicates \(SP\); it would refuse the request until that is resolved\. Nothing was changed\./.test(ours("banner")[0].textContent), trail.join(",") + " | " + ours("banner")[0].textContent);
 
   // ---- v1.0.17: FamilySearch's permission form comes up after the unreserve → the run holds, then carries on ----
   body.textContent = "";
@@ -1092,8 +1159,8 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
     buildList();
     const finD = stepD();
     check("there the demo ends: the job gone, one line that nothing was changed — and FamilySearch's Unreserve was never pressed",
-      finD === "finish" && E.loadJob() === null && /Search Enhancer: demo finished, nothing was changed — Samuel Roberts: a real run ends here with the new expiry date\. $/.test(ours("banner")[0].textContent) && ours("banner")[0].querySelectorAll("button")[0].textContent === "Copy the findings" && pressed === 0, ours("banner")[0] && ours("banner")[0].textContent);
-    check("the findings of a demo say that it was one", /extend-reservation demo findings\ndemo finished, nothing was changed/.test(E.findingsText(E._state.lastJob)) && /demo started for L7M5-WLQ/.test(E.findingsText(E._state.lastJob)));
+      finD === "finish" && E.loadJob() === null && ours("banner")[0].querySelectorAll("strong")[0].textContent === "Demo finished, nothing was changed" && / — Samuel Roberts: a real run ends here with the new expiry date\. $/.test(ours("banner")[0].textContent) && /#fff4ce/.test(ours("banner")[0].style.cssText) && ours("banner")[0].querySelectorAll("button")[0].textContent === "Copy the findings" && pressed === 0, ours("banner")[0] && ours("banner")[0].textContent);
+    check("the findings of a demo say that it was one", /extend-reservation demo findings\nDemo finished, nothing was changed/.test(E.findingsText(E._state.lastJob)) && /demo started for L7M5-WLQ/.test(E.findingsText(E._state.lastJob)));
     // A real run of another day, with the demo still switched on: the new expiry date it reports is
     // read off the list as FamilySearch shows it, never the pretended one.
     const realJob = E.newJob(E.model(null, true).byPid.get("L7M5-WLQ"), null, true);

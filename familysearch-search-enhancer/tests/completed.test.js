@@ -456,6 +456,54 @@ const NOW = new Date(2026, 11, 22);
   check("the headline now gives the loaded figures and the range read from the data", /^23 ordinances for 17 people, 5 November 2024 to 22 December 2026 · completed from your reservations$/.test(part("headline").textContent), part("headline").textContent);
   check("the table's closing line: what is left out of Women and Men, the undated one, the day the list begins — and no sentence about Couples (redundant beside the column)",
     part("notes").textContent === "1 with no sex stated is in neither Women nor Men. 1 with a date that could not be read is in the All row only. Ordinances completed prior to 5 Nov 2024 have been dropped from this list.", part("notes").textContent);
+  // v1.0.64 — the summary's figures as a CSV file (a tester's ask: a snapshot to keep)
+  {
+    const text = C.csvText(sum, { ordinances: 24, persons: 17 });
+    const lines = text.replace(/^\uFEFF/, "").split("\r\n");
+    const at = (title) => lines.indexOf(title);
+    check("the CSV starts with a byte-order mark, uses CRLF lines and ends with one", text.charCodeAt(0) === 0xfeff && /\r\n$/.test(text) && !/[^\r]\n/.test(text));
+    check("its head: the title, the day it was saved, the list's range, the totals and what the figures are",
+      lines[0] === "Completed Summary" && lines[1] === "Saved,2026-12-22" && /^Made by,Search Enhancer for FamilySearch/.test(lines[2]) && lines.includes("List from,2024-11-05") && lines.includes("List to,2026-12-22") &&
+      lines.includes("Ordinances,23") && lines.includes("People,17") && lines.some((l) => /^About,"Ordinances completed from your reservations, at any temple and by anyone\./.test(l)) &&
+      lines.includes("Note,Ordinances completed prior to 5 Nov 2024 have been dropped from this list.") && lines.some((l) => /^Note,Only 23 of FamilySearch's 24 ordinances were loaded/.test(l)), lines.slice(0, 14).join(" / "));
+    const HEAD = ",Baptism,Confirmation,Initiatory,Endowment,Sealing to Parents,Sealing to Spouse,Total,Women,Men,Couples,Note";
+    const years = lines.slice(at("By Year") + 1, at("By Month") - 1);
+    check("By Year: a header, the years oldest first with their notes, and the All row — the table's own figures",
+      years[0] === "Year" + HEAD && years.length === 5 && /^2024,/.test(years[1]) && /,from 5 Nov$/.test(years[1]) && /^2026,/.test(years[3]) && years[4] === "All,7,3,2,7,2,2,23,9,11,2,", years.join(" / "));
+    const months = lines.slice(at("By Month") + 1, at("By Ordinance and Gender") - 1);
+    check("By Month: every month of the list as 2024-11 … 2026-12, also an empty one, then All",
+      months[0] === "Month" + HEAD && months.length === sum.months.length + 2 && /^2024-11,/.test(months[1]) && /^2026-12,/.test(months[months.length - 2]) && months[months.length - 1] === years[4] &&
+      months.slice(1, -1).reduce((n, l) => n + Number(l.split(",")[7]), 0) === 22, months.length + " " + months[1]);
+    const ords = lines.slice(at("By Ordinance and Gender") + 1, at("By Temple") - 1);
+    check("By Ordinance and Gender: women and men per ordinance; a sealing to spouse as couples, never as men",
+      ords[0] === "Ordinance,Total,Women,Men,Couples,Sex not stated" && ords.length === 7 && ords[6] === "Sealing to Spouse,2,,,2," && ords.slice(1, 6).reduce((n, l) => n + Number(l.split(",")[2]), 0) === 9 && ords.slice(1, 6).reduce((n, l) => n + Number(l.split(",")[3]), 0) === 11, ords.join(" / "));
+    check("By Temple, Where They Lived, When They Were Born: the three lists in full, with how many centuries are estimated",
+      lines[at("By Temple") + 1] === "Temple,Ordinances" && lines[at("Where They Lived") + 1] === "Country,People" && lines[at("When They Were Born") + 1] === "Century,People" &&
+      lines.slice(at("By Temple") + 2, at("Where They Lived") - 1).length === sum.temples.length && lines.slice(at("Where They Lived") + 2, at("When They Were Born") - 1).reduce((n, l) => n + Number(l.split(",").pop()), 0) === 17);
+    check("figures only: no name, no person ID, nothing of a row", !/[A-Z0-9]{4}-[A-Z0-9]{3}\b/.test(text) && !SLIM.some((r) => r.pid && text.includes(r.pid)));
+    check("cells: a comma or a quote is quoted, a number is bare, a text a spreadsheet would take for a formula gets an apostrophe",
+      C.csvCell("Boise, Idaho") === '"Boise, Idaho"' && C.csvCell('The "Old" Temple') === '"The ""Old"" Temple"' && C.csvCell(12) === "12" && C.csvCell("=SUM(A1)") === "'=SUM(A1)" && C.csvCell("-1") === "'-1" && C.csvCell(null) === "" && C.csvCell("São Paulo Brazil") === "São Paulo Brazil");
+    check("the file's name carries the day", C.csvName({ y: 2026, m: 11, d: 3 }) === "Completed Summary 2026-12-03.csv" && !/^CompletedOrdinances/i.test(C.csvName({ y: 2026, m: 11, d: 3 })));
+    let btn = part("csv");
+    check("the open summary has a Download summary (CSV) button, in FamilySearch's outlined look, for every user (not only with diagnostics on)", !!btn && btn.textContent === "Download summary (CSV)" && /background:#ffffff;color:#066f90/.test(btn.style.cssText) && /No names, no IDs/.test(btn.getAttribute("title")));
+    const rowOf = btn.parentElement.children.map((n) => n.getAttribute("data-fsse-completed"));
+    check("v1.0.65 — it sits in the top row with the other buttons: View as charts · Download summary (CSV) · Refresh / Load summary · Hide", J(rowOf) === J(["view", "csv", "load", "toggle"]) && part("period-year").parentElement.children.every((n) => n !== btn), J(rowOf));
+    part("view").click();
+    check("…in the chart view as well (the file is the same)", !!part("charts") && !!part("csv") && J(part("csv").parentElement.children.map((n) => n.getAttribute("data-fsse-completed"))) === J(["view", "csv", "load", "toggle"]));
+    part("toggle").click();
+    check("…and not while the summary is hidden", !part("csv") && part("toggle").textContent === "Show");
+    part("toggle").click();
+    part("view").click();
+    btn = part("csv");
+    const clicks = [];
+    const realClick = btn.constructor.prototype.click;
+    btn.constructor.prototype.click = function () { if (this.tagName === "A") clicks.push({ name: this.getAttribute("download"), href: this.getAttribute("href"), inPage: !!this.parentElement }); return realClick.call(this); };
+    btn.click();
+    btn.constructor.prototype.click = realClick;
+    check("pressing it hands ONE file to the browser under that name, takes its link away again and says Saved",
+      clicks.length === 1 && clicks[0].name === "Completed Summary 2026-12-22.csv" && /^(blob:|data:text\/csv)/.test(clicks[0].href) && clicks[0].inPage && body.querySelectorAll('[data-fsse-completed="csv-link"]').length === 0 && btn.textContent === "Saved ✓", J(clicks));
+    check("…and FamilySearch's own file would still be held back by name: ours is not that name", C.holdCsv({ target: { tagName: "A", getAttribute: (k) => (k === "download" ? "Completed Summary 2026-12-22.csv" : "blob:x") }, preventDefault() {}, stopPropagation() {} }) !== true);
+  }
   check("the period switch reads By Year · By Quarter · By Month", [part("period-year"), part("period-quarter"), part("period-month")].map((n) => n.textContent).join(" · ") === "By Year · By Quarter · By Month");
   check("fewer rows than FamilySearch's count → said so", /Only 23 of FamilySearch's 24/.test(part("partial").textContent));
   part("period-quarter").click();
@@ -498,11 +546,21 @@ const NOW = new Date(2026, 11, 22);
   page = buildPage({ noSentence: true, noHeading: true });
   C.removeAll();
   C.tick();
-  check("neither → before the card that holds FamilySearch's Download List button", panel().length === 1 && page.main.children[0] === panel()[0] && page.main.children[1] === page.card);
-  page = buildPage({ noSentence: true, noHeading: true, noButton: true });
-  C.removeAll();
-  C.tick();
-  check("nothing to hold on to → no panel, and it says so once in the log", panel().length === 0 && logs.some((l) => /were not found — no panel/.test(l)));
+  check("neither the sentence nor the heading → no panel, and it says so once in the log — never a guessed place inside the list's card (v1.0.59)", panel().length === 0 && logs.some((l) => /were not found — no panel/.test(l)));
+  // A heading without its count, in a row with something else, and no sentence (the shape that
+  // sent the Reservations Summary into the list's card on 2026-12-23).
+  {
+    body.textContent = "";
+    const row = h("div").add(h("div").add(h("h1", "Completed")), h("input", "", { placeholder: "Filter By Name and ID" }));
+    const card = h("div").add(h("div").add(h("button", "Print"), h("button", "Download List", { "data-testid": "download-completed-list" })), h("div", "rows…"));
+    card.rect = { width: 900, height: 600 };
+    const main = h("main").add(row, card);
+    body.add(h("nav").add(h("h2", "Completed (661)")), main);
+    C.removeAll();
+    C.tick();
+    check("a heading without a count, sharing a row: the panel goes under the whole row, above the card — not in the row, the card or the side menu",
+      panel().length === 1 && main.children[1] === panel()[0] && main.children[2] === card && row.querySelectorAll('[data-fsse-completed="panel"]').length === 0 && card.querySelectorAll('[data-fsse-completed="panel"]').length === 0);
+  }
   page = buildPage({ noMarker: true });
   C.removeAll();
   C.tick();

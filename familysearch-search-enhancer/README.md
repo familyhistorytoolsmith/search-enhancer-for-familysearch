@@ -364,9 +364,9 @@ ticked, the dialog stays open and says so.
    just unreserved and **unticks every other one** — FamilySearch offers everything that can be
    requested, already ticked, and an extension of a reservation must not reserve anything new —
    then presses FamilySearch's Request;
-3. returns to My Reservations and reports the new expiry date in one line — and checks that
-   every ordinance that was reserved before shows as reserved again; anything missing is called
-   out in red.
+3. returns to My Reservations and says **Success** on a green bar, with what was done and the
+   new expiry date — and checks that every ordinance that was reserved before shows as reserved
+   again; anything missing is called out in red.
 
 FamilySearch sometimes handles two ordinances as one unit (its Unreserve dialog has a single tick
 box for Initiatory and Endowment together). The run reads every ordinance a tick box stands for,
@@ -398,8 +398,13 @@ If anything is not as expected the run stops and a red banner says exactly where
 "nothing was changed", or "*SP is NOT RESERVED … Press Request on this page to reserve again*" with
 FamilySearch's own reason when it gives one (possible duplicates, a permission form). **Stop**
 ends the run at once before Unreserve has been pressed; after that the relative is finished
-first. Keep the tab in front while it runs. The **Copy the findings** button on the closing
-banner puts every step of the run on the clipboard.
+first. Keep the tab in front while it runs.
+
+The bar across the top tells you where the run stands by its color: yellow while it is working,
+green when it has finished (close it with the × on the right), red when it stopped. The **Copy
+the findings** button on the closing bar puts every step of the run on the clipboard; if
+something went wrong, paste that into an e-mail to familyhistorytoolsmith@gmail.com — the bar
+says so. The findings name the relative and their FamilySearch ID.
 
 With **Extend reservations: rehearse only** switched on (settings → Advanced), the link changes nothing: the Ordinances tab
 is opened, both dialogs are opened, described and closed with Cancel.
@@ -495,6 +500,14 @@ above that list counts them. Open **Completed** in the Temple menu to see it.
   six ordinances, the total, and Women, Men and Couples. With **Console diagnostics** switched
   on (Advanced settings), the table view also has a **Copy the findings** button, which copies
   the figures and what the page sent as text (no names, no person IDs) for a bug report.
+- **Download summary (CSV)**, with the other buttons at the top of the open summary, saves its figures as a file named
+  `Completed Summary <date>.csv` for a spreadsheet: the totals, then tables by year and by month,
+  by ordinance and gender, by temple, by country and by birth century. FamilySearch's list drops
+  what is older than about two years and the extension keeps nothing, so a file saved now and
+  then is the way to keep your own history. The file holds figures only — no names, no person
+  IDs, no rows of the list (FamilySearch's own Download List gives those). It is saved to the
+  computer's Downloads folder and stays there, so on a shared computer delete it when you are
+  done.
 - A sealing to spouse is for a couple, so it is counted under Couples and never as a man or a
   woman. Pink is always women, blue always men and violet couples; the ordinances have colors of
   their own.

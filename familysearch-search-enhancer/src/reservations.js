@@ -332,33 +332,41 @@
   // 2026-12-22). So the panel goes after the whole block that holds the heading: the child of the
   // nearest element that holds both the heading and FamilySearch's own buttons. While those
   // buttons are not there yet, right after the heading — a "weak" place that is looked for again
-  // on the next tick. No heading: before the wide block that holds the buttons. By text and
-  // marker, never by a CSS class.
-  const HEADING_RE = /^my reservations\s*\(\s*[\d,.\s]+\)$/i;
+  // on the next tick. By text and marker, never by a CSS class.
+  // v1.0.59: the heading may read "My Reservations" with NO count (Kevin's screenshot of
+  // 2026-12-23, a list opened in helper mode: the count is only in the side panel). The rule of
+  // 1.0.53–58 wanted the count, missed that heading and fell back to "before the wide block that
+  // holds the buttons" — which put the panel INSIDE the list's card, over its column headings
+  // and FamilySearch's Print / Share / Unreserve buttons. Now the heading counts with or without
+  // the number, FamilySearch's "Filter By Name and ID" box (it shares the heading's row) is a
+  // second landmark, and with neither there is NO panel: no placement rather than a guessed one.
+  const HEADING_RE = /^my reservations(\s*\([\d,.\s]+\))?$/i;
+  const FILTER_RE = /filter by name/i;
+  const inMenu = (n) => {
+    for (let x = n; x; x = x.parentElement) if (/^(nav|aside)$/i.test(x.tagName || "")) return true;
+    return false;
+  };
   function findAnchor() {
     const a = state.anchor;
     if (a && !a.weak && a.node && a.node.isConnected !== false && a.node.parentElement) return a;
     let found = null;
-    const head = all("h1, h2, h3").filter((n) => HEADING_RE.test(textOf(n)) && !ours(n) && shown(n))[0] || null;
+    const heads = all("h1, h2, h3").filter((n) => HEADING_RE.test(textOf(n)) && !ours(n) && shown(n));
+    const head = heads.find((n) => !inMenu(n)) || null; // never the side menu's own entry
+    const box = head ? null : all("input").find((n) => !ours(n) && FILTER_RE.test((n.getAttribute && (n.getAttribute("placeholder") || n.getAttribute("aria-label"))) || "") && shown(n)) || null;
+    const mark = head || box;
     const btn = findToolbarButton();
-    if (head && btn) {
+    if (mark && btn) {
       const above = new Set();
       for (let x = btn; x; x = x.parentElement) above.add(x);
-      let block = head;
+      let block = mark;
       while (block.parentElement && !above.has(block.parentElement)) block = block.parentElement;
-      if (block.parentElement && !above.has(block)) found = { node: block, where: "afterend", via: block === head ? "the heading" : "the heading's row" };
-    }
-    if (!found && head) found = { node: head, where: "afterend", via: "the heading, for now", weak: true };
-    if (!found) {
-      let n = btn;
-      for (let i = 0; n && i < 8; i++, n = n.parentElement) {
-        const w = n.getBoundingClientRect ? n.getBoundingClientRect().width : 0;
-        if (n.parentElement && w >= 500) {
-          found = { node: n, where: "beforebegin", via: "FamilySearch's buttons" };
-          break;
-        }
+      if (block.parentElement && !above.has(block)) {
+        let via = "the filter box's row";
+        if (head) via = block === head ? "the heading" : "the heading's row";
+        found = { node: block, where: "afterend", via };
       }
     }
+    if (!found && head) found = { node: head, where: "afterend", via: "the heading, for now", weak: true };
     state.anchor = found;
     return found;
   }
@@ -559,7 +567,7 @@
     if (!anchor) {
       if (state.sig !== "none") {
         state.sig = "none";
-        log("the My Reservations heading and FamilySearch's buttons were not found — no panel");
+        log("the My Reservations heading (or FamilySearch's filter box) was not found — no panel");
       }
       return;
     }

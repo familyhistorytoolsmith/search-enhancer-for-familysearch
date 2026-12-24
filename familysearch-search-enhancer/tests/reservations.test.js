@@ -333,7 +333,34 @@ const NOW = new Date(2026, 11, 22);
   page = buildPage({ noHeading: true });
   S.anchor = null;
   R.tick();
-  check("no heading found: the panel goes before the block that holds FamilySearch's own buttons", panel().length === 1 && panel()[0].nextElementSibling === page.card);
+  check("no heading and no filter box found: no panel at all — never a guessed place inside the list's card (v1.0.59)", panel().length === 0);
+  // Kevin's screenshot of 2026-12-23 (a list opened in helper mode): the heading reads
+  // "My Reservations" with no count, FamilySearch's Filter / Legend buttons and its Print /
+  // Share / Unreserve bar sit inside the list's card. 1.0.58 put the panel inside that card.
+  const helperPage = (o) => {
+    body.textContent = "";
+    const left = h("div");
+    if (!o.noHeading) left.add(h(o.tag || "h1", "My Reservations"));
+    const row = h("div").add(left, h("input", "", { placeholder: "Filter By Name and ID" }));
+    const bar = h("div").add(h("button", "Print", { "data-testid": "print-menu-top-button" }), h("button", "Share", { "data-testid": "share-button-top" }), h("button", "Unreserve", { "data-testid": "unreserve-button" }));
+    const inner = h("div").add(h("div", "Person Sealing Ordinances Date"), bar, h("div", "rows…"));
+    inner.rect = { width: 1400, height: 900 };
+    const card = h("div").add(h("div").add(h("button", "Filter"), h("button", "Legend")), inner);
+    card.rect = { width: 1440, height: 1000 };
+    const main = h("main").add(row, card);
+    body.add(h("nav").add(h("h2", "My Reservations (6)")), main);
+    return { main, row, card };
+  };
+  page = helperPage({});
+  S.anchor = null;
+  R.tick();
+  check("a heading without a count (helper mode): the panel goes under the heading's row, above the list's card — nothing of ours inside the card or the side menu",
+    panel().length === 1 && page.main.children[1] === panel()[0] && page.main.children[2] === page.card && page.card.querySelectorAll('[data-fsse-reservations="panel"]').length === 0 && page.row.querySelectorAll('[data-fsse-reservations="panel"]').length === 0);
+  page = helperPage({ noHeading: true });
+  S.anchor = null;
+  R.tick();
+  check("no heading at all, but FamilySearch's filter box: the panel goes under the filter box's row, above the card",
+    panel().length === 1 && page.main.children[1] === panel()[0] && page.card.querySelectorAll('[data-fsse-reservations="panel"]').length === 0);
   // Kevin's page (2026-12-22): the heading shares a row with FamilySearch's filter box, and the
   // tabs and the list follow. The panel belongs under that whole row, never inside it.
   const realPage = (withList) => {

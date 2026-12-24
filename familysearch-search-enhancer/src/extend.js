@@ -431,7 +431,10 @@
   // v1.0.21 — the findings are made to be pasted to someone else: whoever FamilySearch names as
   // holding a reservation ("Reserved by <contact name>." in a row, a dialog, a tick-box label) is
   // left out of them, as the capture already leaves it out of the data.
-  const HOLDER_RE = /\b(Reserved|Shared|Requested|Printed) by [^.|"]*/gi;
+  // v1.0.63: also up to a comma or a closing bracket — the page's data rows are quoted in the
+  // findings as "key:type=value, …", where a cut-off hover text ended with a holder's name
+  // (Kevin's paste of 2026-12-23), and the whole findings text now goes through this.
+  const HOLDER_RE = /\b(Reserved|Shared|Requested|Printed) by [^.|",}\]]*/gi;
   const unnamed = (s) => String(s).replace(HOLDER_RE, "$1 by <someone>");
   function note(line) {
     line = unnamed(line);
@@ -979,7 +982,7 @@
     ];
     for (const s of state.seen) lines.push("request seen: " + s);
     for (const d of job.diag || []) lines.push(d);
-    return lines.join("\n");
+    return unnamed(lines.join("\n"));
   }
   function copyText(text, done) {
     const fallback = () => {
@@ -1115,7 +1118,8 @@
           // One entry per ORDINANCE released (a pair box gives two), each with the box it came from.
           const released = [];
           for (const b of want) for (const letter of boxLetters(b)) released.push({ id: b.id, letter });
-          return { type: "click", target: "unreserveSubmit", then: "unreserve-wait", released };
+          const grouped = want.filter((b) => b.group).map((b) => `${b.id} = ${boxLetters(b).join(", ")}`);
+          return { type: "click", target: "unreserveSubmit", then: "unreserve-wait", released, grouped: grouped.join("; ") };
         }
         return late(STEP_TIMEOUT_MS) ? fail("the Unreserve button in FamilySearch's dialog stayed disabled") : wait;
       }
@@ -1142,12 +1146,22 @@
         const boxes = boxesIn(snap.reserveBoxes);
         const released = cur.released || [];
         // The same box by its name; else the one box of that ordinance, should the name differ.
+        // v1.0.63: a box is taken BY ITS NAME ALONE only when no ordinance of that Unreserve box
+        // stands apart in this dialog — else an Unreserve group box named for one ordinance (B, C,
+        // I, E, SP under "…_SEALING_TO_PARENTS_…") would stand for all five here too, and the
+        // four boxes of their own would be UNTICKED.
         const boxFor = (r) => {
-          const exact = boxes.find((b) => b.id === r.id);
-          if (exact) return exact;
-          // (also when the name differs: here the ordinances of an Unreserve pair box stand apart)
           const same = boxes.filter((b) => boxLetters(b).includes(r.letter));
-          return same.length === 1 ? same[0] : null;
+          const exact = boxes.find((b) => b.id === r.id) || null;
+          if (exact && same.includes(exact)) return exact;
+          // (the name differs: here the ordinances of an Unreserve pair or group box stand apart)
+          if (same.length === 1) return same[0];
+          if (same.length || !exact) return null;
+          // The same name as the Unreserve group box, and nothing of that group stands apart
+          // here: FamilySearch offers the group as one box again.
+          const own = boxLetters(exact);
+          const apart = released.some((x) => x.id === r.id && !own.includes(x.letter) && boxes.some((b) => boxLetters(b).includes(x.letter)));
+          return apart ? null : exact;
         };
         const want = released.map(boxFor);
         if (!released.length || want.some((b) => !b)) {
@@ -1295,15 +1309,50 @@
   const BOX_SEL = 'input[type="checkbox"], [role="checkbox"]';
   const boxIdOf = (b) => b.getAttribute("data-testid") || b.getAttribute("name") || b.getAttribute("id") || "";
   const boxOn = (b) => b.checked === true || b.getAttribute("aria-checked") === "true";
-  function boxesOf(form) {
+  // v1.0.63 — ONE BOX MAY STAND FOR MORE ORDINANCES THAN ITS NAME SAYS. Kevin's run of 2026-12-23
+  // (five ordinances printed on one family name card): FamilySearch's Unreserve dialog had a
+  // single tick box, named <PID>_SEALING_TO_PARENTS_<parents>, followed by the chips B C I E SP —
+  // the whole card is unreserved together. Read by its name the box was "SP" alone, so the check
+  // before Unreserve stopped the run ("lists B, C, I, E but no tick box was recognised") with
+  // nothing changed. With `allowed` (the ordinances the list shows as this relative's
+  // reservations; only for the Unreserve dialog, which lists nothing else) a box also takes the
+  // ordinance letters that FOLLOW it in the dialog, up to the next box — but only when those
+  // include what its name says and are all among `allowed`; a dialog whose only tick box comes
+  // after its letters takes all of them on the same two conditions. Anything else: the name alone,
+  // and the check before Unreserve stops the run as before. Such a box is marked `group`.
+  const LETTER_ORDER = ["B", "C", "I", "E", "SP", "SS"];
+  function boxesOf(form, allowed) {
     const out = [];
     const seen = new Set();
-    for (const b of form ? all(BOX_SEL, form) : []) {
-      const id = boxIdOf(b);
-      if (!id || seen.has(id)) continue;
-      seen.add(id);
-      const p = parseBoxId(id);
-      out.push({ id, on: boxOn(b), disabled: isDisabled(b), pid: p ? p.pid : null, type: p ? p.types[0] : null, letters: p ? p.types.map((t) => LETTER_OF[t]) : [] });
+    const boxEls = new Set(form ? all(BOX_SEL, form) : []);
+    const listed = [];
+    let cur = null;
+    for (const n of form ? all("*", form) : []) {
+      if (boxEls.has(n)) {
+        const id = boxIdOf(n);
+        if (!id || seen.has(id)) continue;
+        seen.add(id);
+        const p = parseBoxId(id);
+        cur = { id, on: boxOn(n), disabled: isDisabled(n), pid: p ? p.pid : null, type: p ? p.types[0] : null, letters: p ? p.types.map((t) => LETTER_OF[t]) : [], placed: [] };
+        out.push(cur);
+        continue;
+      }
+      if (!allowed || (n.children && n.children.length) || ours(n)) continue;
+      const t = textOf(n);
+      if (!LETTERS[t]) continue;
+      if (!listed.includes(t)) listed.push(t);
+      if (cur && !cur.placed.includes(t)) cur.placed.push(t);
+    }
+    const fits = (b, letters) => letters.length > b.letters.length && b.letters.every((l) => letters.includes(l)) && letters.every((l) => allowed.includes(l));
+    for (const b of out) {
+      const placed = b.placed;
+      delete b.placed;
+      if (!allowed || !b.pid) continue;
+      const take = fits(b, placed) ? placed : out.length === 1 && !placed.length && fits(b, listed) ? listed : null;
+      if (take) {
+        b.letters = LETTER_ORDER.filter((l) => take.includes(l));
+        b.group = true;
+      }
     }
     return out;
   }
@@ -1356,7 +1405,8 @@
       return m ? m[0] : "";
     };
     snap.hidden = typeof document !== "undefined" && document.hidden === true;
-    snap.unreserveBoxes = boxesOf(uForm);
+    const mine = job.queue[job.i] ? job.queue[job.i].ords : null;
+    snap.unreserveBoxes = boxesOf(uForm, mine);
     // The ordinance letters the Unreserve dialog shows (B, C, I, E, SP, SS as texts of their own).
     snap.unreserveLetters = uForm ? leaves(uForm).map((l) => l.text).filter((t, i, a) => LETTERS[t] && a.indexOf(t) === i) : [];
     snap.unreserveSubmit = { found: !!uSubmit, disabled: isDisabled(uSubmit) };
@@ -1420,7 +1470,7 @@
       let n = b.parentElement;
       for (let up = 0; n && n !== form && up < 3; up++, n = n.parentElement) {
         const t = textOf(n);
-        if (t && t.length <= 60) return t;
+        if (t && t.length <= 240) return t;
       }
       return "";
     };
@@ -1470,29 +1520,71 @@
   }
 
   // ---- banners ---------------------------------------------------------------------------
+  // v1.0.61 (Kevin, 2026-12-23: an early user saw the closing banner and "wasn't sure if it worked
+  // or how to proceed"): a finished run says "Success" in bold on a GREEN bar (yellow = still
+  // working, red = stopped), and every closing banner has a second, smaller line that says what
+  // to do next — close the bar, or copy the findings and e-mail them to the address below.
+  const HELP_MAIL = "familyhistorytoolsmith@gmail.com";
+  // v1.0.62 (Kevin, the same day, on the green bar: "can we simplify the message by placing the
+  // 'Copy the findings' button in context right where it is needed?"): on a closing bar with an
+  // e-mail hint the button sits INSIDE the second line, in place of its own name — "…press
+  // [Copy the findings] and e-mail them to <address>." — and the first line is the outcome alone.
+  // Each hint = the words before the button and the words between it and the address.
+  const HINT = {
+    ok: ["All done \u2014 close this bar with the \u00d7 on the right. If something looks wrong, press ", " and e-mail them to "],
+    help: ["For help, press ", " and e-mail them to "],
+    check: ["If you need help, press ", " and e-mail them to "],
+    plain: ["Close this bar with the \u00d7 on the right."],
+  };
+  const BANNER_LOOK = {
+    error: "background:#fde7e9;color:#5c0f0b;border-bottom:2px solid #b3261e;",
+    ok: "background:#e6f4ea;color:#12351f;border-bottom:2px solid #2e7d32;",
+    "": "background:#fff4ce;color:#222;border-bottom:2px solid #d4a72c;",
+  };
   function showBanner(text, opts) {
     const o = opts || {};
-    const sig = [text, o.kind || "", o.button || ""].join("|");
+    const sig = [text, o.kind || "", o.button || "", o.hint || ""].join("|");
     if (state.banner === sig && all(`[${ATTR}="banner"]`).length) return;
     for (const n of all(`[${ATTR}="banner"]`)) n.remove();
     state.banner = sig;
-    const red = o.kind === "error";
     const d = el(
       "div",
-      "position:fixed;top:0;left:0;right:0;z-index:2147483647;font:15px/1.4 system-ui,Arial,sans-serif;padding:10px 44px 10px 16px;box-shadow:0 2px 6px rgba(0,0,0,.2);" +
-        (red ? "background:#fde7e9;color:#5c0f0b;border-bottom:2px solid #b3261e;" : "background:#fff4ce;color:#222;border-bottom:2px solid #d4a72c;")
+      "position:fixed;top:0;left:0;right:0;z-index:2147483647;font:15px/1.4 system-ui,Arial,sans-serif;padding:10px 44px 10px 16px;box-shadow:0 2px 6px rgba(0,0,0,.2);" + (BANNER_LOOK[o.kind || ""] || BANNER_LOOK[""])
     );
     d.setAttribute(ATTR, "banner");
-    d.appendChild(document.createTextNode("Search Enhancer: " + text + " "));
-    if (o.button) {
+    // The word before the first dash ("Success", "Stopped") in bold, when asked for.
+    const cut = o.lead ? text.indexOf(" \u2014 ") : -1;
+    if (cut > 0) {
+      d.appendChild(document.createTextNode("Search Enhancer: "));
+      d.appendChild(el("strong", "font-weight:700", text.slice(0, cut)));
+      d.appendChild(document.createTextNode(text.slice(cut) + " "));
+    } else d.appendChild(document.createTextNode("Search Enhancer: " + text + " "));
+    const button = () => {
       const b = el("button", "font:inherit;font-weight:600;padding:3px 10px;border:1px solid #8a6d1f;border-radius:4px;background:#fff;cursor:pointer;color:#222", o.button);
       b.type = "button";
       b.addEventListener("click", o.onClick);
-      d.appendChild(b);
+      return b;
+    };
+    const parts = (o.hint && HINT[o.hint]) || null;
+    const inHint = !!(o.button && parts && parts.length > 1); // the button belongs to the hint's sentence
+    if (o.button && !inHint) d.appendChild(button());
+    if (parts) {
+      const h = el("div", "font-size:14px;margin-top:6px", parts[0]);
+      h.setAttribute(ATTR, "banner-hint");
+      if (parts.length > 1) {
+        if (inHint) h.appendChild(button());
+        else h.appendChild(document.createTextNode("Copy the findings"));
+        h.appendChild(document.createTextNode(parts[1]));
+        const a = el("a", "color:inherit;text-decoration:underline;font-weight:600", HELP_MAIL);
+        a.setAttribute("href", "mailto:" + HELP_MAIL + "?subject=" + encodeURIComponent("Search Enhancer findings"));
+        h.appendChild(a);
+        h.appendChild(document.createTextNode("."));
+      }
+      d.appendChild(h);
     }
     const x = el("button", "position:absolute;top:4px;right:10px;border:0;background:none;font-size:22px;cursor:pointer;color:#444", "×");
     x.type = "button";
-    x.title = "Dismiss";
+    x.title = "Close this bar";
     x.addEventListener("click", () => d.remove());
     d.appendChild(x);
     (document.body || document.documentElement).appendChild(d);
@@ -1531,7 +1623,7 @@
   function summaryText(job) {
     if (job.demo) {
       const q = job.queue[0];
-      return `demo finished, nothing was changed — ${q ? q.name : ""}: a real run ends here with the new expiry date.`;
+      return `Demo finished, nothing was changed — ${q ? q.name : ""}: a real run ends here with the new expiry date.`;
     }
     if (!job.rehearsal) {
       const q = job.queue[0];
@@ -1541,15 +1633,16 @@
       const what = lettersOf(q.released) || q.ords.join(", ");
       // v1.0.24: the new date is the whole message. FamilySearch's "120 days" sentence is no longer
       // quoted here — it is about its dialog as a whole (v1.0.23) and stays in the findings.
-      const date = r.now && r.now !== q.expires ? `${what}, new expiry date ${r.now} (was ${q.expires})` :`${what} requested again; reload this page to see the new expiry date`;
+      // v1.0.61: "Success" and what was done, so the user knows both steps are complete.
+      const date = r.now && r.now !== q.expires ? `${what} unreserved and reserved again. New expiry date ${r.now} (was ${q.expires})` : `${what} unreserved and reserved again. Reload this page to see the new expiry date`;
       const gone = r.missing && r.missing.length ? ` CHECK: ${r.missing.join(", ")} ${r.missing.length > 1 ? "are" : "is"} NOT shown as reserved now — open this relative's Ordinances tab and press Request if needed.` : "";
-      return `extended — ${q.name}: ${date}.${gone}`;
+      return `${gone ? "Check needed" : "Success"} — ${q.name}: ${date}.${gone}`;
     }
     const parts = job.queue.map((q, i) => {
       const r = job.results[i] || {};
       return `${q.name}: Unreserve — ${r.unreserve || "not reached"}; Request — ${r.request || "not reached"}`;
     });
-    return `rehearsal finished, nothing changed — ${parts.join(". ")}.`;
+    return `Rehearsal finished, nothing changed — ${parts.join(". ")}.`;
   }
   // Where things stand when the real run stops — the one message that must be exact.
   function failText(job, act) {
@@ -1573,7 +1666,7 @@
     clearJob();
     stopPump();
     log("stopped:", why);
-    showBanner(`stopped — ${why}.`, job ? { kind: "error", button: "Copy the findings", onClick: copyFindings } : { kind: "error" });
+    showBanner(`Stopped — ${why}.`, job ? { kind: "error", lead: true, button: "Copy the findings", onClick: copyFindings, hint: "help" } : { kind: "error", lead: true });
   }
   // The banner's Stop. A rehearsal, and a real run that has not yet pressed Unreserve, stop at
   // once. After that press the relative is finished first — a stop there would leave the
@@ -1676,7 +1769,7 @@
       if (act.result) note(`${cur ? cur.pid : ""}: ${Object.keys(act.result).map((k) => `${k} — ${act.result[k]}`).join("; ")}`);
       if (act.then) advance(job, { phase: act.then, result: act.result }, now);
       job.clicked = now;
-      note(`step "${was}": pressing ${name} <${String(target.tagName || "").toLowerCase()}>${target.getAttribute && target.getAttribute("data-testid") ? " #" + target.getAttribute("data-testid") : ""} "${textOf(target).slice(0, 30)}"${act.released ? ` — for ${lettersOf(act.released)}` : ""}${act.term ? ` — the dialog says: "${act.term}"` : ""}`);
+      note(`step "${was}": pressing ${name} <${String(target.tagName || "").toLowerCase()}>${target.getAttribute && target.getAttribute("data-testid") ? " #" + target.getAttribute("data-testid") : ""} "${textOf(target).slice(0, 30)}"${act.released ? ` — for ${lettersOf(act.released)}` : ""}${act.grouped ? ` (one tick box for several ordinances, read from its place in the dialog: ${act.grouped})` : ""}${act.term ? ` — the dialog says: "${act.term}"` : ""}`);
       saveJob(job, now); // before the click — a click may take the page elsewhere
       try {
         target.click();
@@ -1719,7 +1812,11 @@
       state.lastJob = job;
       clearJob();
       stopPump();
-      showBanner(text, { button: "Copy the findings", onClick: copyFindings, kind: lost ? "error" : "" });
+      const real = !job.rehearsal && !job.demo;
+      const done = real && !lost && job.queue.some((q, i) => (job.results[i] || {}).ok);
+      const kind = lost ? "error" : done ? "ok" : "";
+      const hint = lost ? "check" : done ? "ok" : real ? "help" : "plain";
+      showBanner(text, { button: "Copy the findings", onClick: copyFindings, kind, lead: true, hint });
       return act;
     }
     return act;

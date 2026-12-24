@@ -472,34 +472,40 @@
     return all("button").find((n) => !ours(n) && /^download list$/i.test(textOf(n)) && shown(n)) || null;
   }
   // Where the panel goes: right after the sentence under the heading ("Ordinances on this list
-  // will show for 2 years or 3,000 ordinances…"), else after the heading "Completed (661)", else
-  // before the card that holds FamilySearch's Download List button. By text and marker, never by
-  // a CSS class. → { node, where: "afterend" | "beforebegin", via }
+  // will show for 2 years or 3,000 ordinances…"), else under the heading. By text and marker,
+  // never by a CSS class. → { node, where: "afterend", via, [weak] }
+  // v1.0.59 (after the My Reservations page of 2026-12-23, where a heading without its count sent
+  // the Reservations Summary into the list's card): the heading counts with or without "(661)",
+  // never the side menu's own entry; without the sentence the panel goes after the whole block
+  // that holds the heading (the child of the nearest element that also holds FamilySearch's
+  // Download List button) — right after the heading itself only until that button is there; and
+  // the old last resort ("before the wide block that holds the Download List button", never seen
+  // live) is gone: with neither the sentence nor the heading there is NO panel, not a guessed place.
   const SENTENCE_RE = /ordinances on this list will show|whichever comes first/i;
-  const HEADING_RE = /^completed\s*\(\s*[\d,.\s]+\)$/i;
+  const HEADING_RE = /^completed(\s*\([\d,.\s]+\))?$/i;
+  const inMenu = (n) => {
+    for (let x = n; x; x = x.parentElement) if (/^(nav|aside)$/i.test(x.tagName || "")) return true;
+    return false;
+  };
   function findAnchor() {
     const a = state.anchor;
-    if (a && a.node && a.node.isConnected !== false && a.node.parentElement) return a;
+    if (a && !a.weak && a.node && a.node.isConnected !== false && a.node.parentElement) return a;
     let found = null;
     const leafish = (n) => !ours(n) && shown(n);
     // (only elements that hold text themselves — reading every container's text would be slow)
     const sentence = all("p, div, span").filter((n) => (n.children ? n.children.length : 0) <= 2 && SENTENCE_RE.test(textOf(n)) && textOf(n).length < 200 && leafish(n));
     if (sentence.length) found = { node: sentence[sentence.length - 1], where: "afterend", via: "the 2-years sentence" };
     if (!found) {
-      const head = all("h1, h2, h3").filter((n) => HEADING_RE.test(textOf(n)) && leafish(n));
-      if (head.length) found = { node: head[0], where: "afterend", via: "the heading" };
-    }
-    if (!found) {
-      const dl = findDownload();
-      let n = dl;
-      for (let i = 0; n && i < 8; i++, n = n.parentElement) {
-        const p = n.parentElement;
-        const w = n.getBoundingClientRect ? n.getBoundingClientRect().width : 0;
-        if (p && w >= 500) {
-          found = { node: n, where: "beforebegin", via: "the Download List card" };
-          break;
-        }
+      const head = all("h1, h2, h3").find((n) => HEADING_RE.test(textOf(n)) && leafish(n) && !inMenu(n)) || null;
+      const dl = head ? findDownload() : null;
+      if (head && dl) {
+        const above = new Set();
+        for (let x = dl; x; x = x.parentElement) above.add(x);
+        let block = head;
+        while (block.parentElement && !above.has(block.parentElement)) block = block.parentElement;
+        if (block.parentElement && !above.has(block)) found = { node: block, where: "afterend", via: block === head ? "the heading" : "the heading's row" };
       }
+      if (!found && head) found = { node: head, where: "afterend", via: "the heading, for now", weak: true };
     }
     state.anchor = found;
     return found;
@@ -1004,6 +1010,12 @@
           sync();
         });
         buttons.appendChild(view);
+        // v1.0.64: the figures as a CSV file, on the user's click (see csvText). v1.0.65 (Kevin:
+        // "moving this button to be up with the other buttons, View as Charts, etc."): in the top
+        // row, and so in both views — the file is the same whichever one is showing.
+        const csv = el("button", btnLook(false), "Download summary (CSV)", { type: "button", [ATTR]: "csv", title: "Saves the figures of this summary as a CSV file for a spreadsheet: totals by year and month, by ordinance, temple, country and century. No names, no IDs." });
+        csv.addEventListener("click", downloadSummary);
+        buttons.appendChild(csv);
       }
       const load = el("button", btnLook(!got), whole() ? "Refresh" : "Load summary", { type: "button", [ATTR]: "load", title: "Presses FamilySearch's own Download List button, which loads the whole list. No CSV file is saved." });
       load.addEventListener("click", () => pressLoad(true));
@@ -1060,7 +1072,7 @@
     if (!anchor) {
       if (state.sig !== "none") {
         state.sig = "none";
-        log("the Completed page's heading and Download List button were not found — no panel");
+        log("the Completed page's 2-years sentence and heading were not found — no panel");
       }
       return;
     }
@@ -1076,6 +1088,114 @@
     anchor.node.insertAdjacentElement(anchor.where, panel);
     if (state.sig === "" || state.sig === "none") log(`panel placed (${anchor.via})`);
     state.sig = sig;
+  }
+
+  // ---- the summary as a CSV file (v1.0.64) --------------------------------------------------
+  // Kevin, 2026-12-23: a tester asked for "a download csv button that would allow him to save a
+  // snapshot of his dashboard" — FamilySearch's list drops what is older than two years, and
+  // nothing of the summary is kept, so a dated file is the one way to keep one's own history.
+  // The file holds the summary's FIGURES ONLY — no names, no person IDs, no rows of the list
+  // (FamilySearch's own Download List is the way to those) — and is written only on the user's
+  // click. Several small tables one under the other, each with its title on a line of its own.
+  // Made for a spreadsheet: a byte-order mark (Excel reads accented temple names right), CRLF
+  // lines, months as 2025-10, and a text that begins with = + - @ gets an apostrophe in front.
+  const pad2 = (n) => String(n).padStart(2, "0");
+  const isoDay = (d) => d.y + "-" + pad2(d.m + 1) + "-" + pad2(d.d);
+  const csvName = (today) => "Completed Summary " + isoDay(today) + ".csv";
+  function csvCell(v) {
+    if (typeof v === "number") return String(v);
+    let t = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  function csvText(sum, counts) {
+    const L = [];
+    const row = (...cells) => L.push(cells.map(csvCell).join(","));
+    const gap = () => L.push("");
+    const names = TYPES.map((t) => t.name);
+    const figures = (g) => [...g.byType, g.total, g.women, g.men, g.couples];
+    row("Completed Summary");
+    row("Saved", isoDay(sum.today));
+    row("Made by", "Search Enhancer for FamilySearch" + (FSSE.version ? " " + FSSE.version() : ""));
+    if (sum.range) {
+      row("List from", isoDay(sum.range.from));
+      row("List to", isoDay(sum.range.to));
+    }
+    row("Ordinances", sum.total);
+    row("People", sum.people);
+    row("Women", sum.sexes.women);
+    row("Men", sum.sexes.men);
+    if (sum.sexes.unknown) row("Sex not stated", sum.sexes.unknown);
+    row("About", "Ordinances completed from your reservations, at any temple and by anyone. FamilySearch's list shows 2 years or 3,000 ordinances at most.");
+    const dropped = droppedNote(sum, counts);
+    if (dropped) row("Note", dropped);
+    if (counts && counts.ordinances != null && sum.total < counts.ordinances) row("Note", "Only " + sum.total + " of FamilySearch's " + counts.ordinances + " ordinances were loaded: these figures are incomplete.");
+    if (sum.dates.none) row("Note", sum.dates.none + " with a date that could not be read " + (sum.dates.none === 1 ? "is" : "are") + " in the All rows only.");
+    for (const [title, head, period] of [["By Year", "Year", "year"], ["By Month", "Month", "month"]]) {
+      gap();
+      row(title);
+      row(head, ...names, "Total", "Women", "Men", "Couples", "Note");
+      if (period === "year") for (const g of periods(sum, "year").reverse()) row(g.label, ...figures(g), g.note || "");
+      else {
+        const f = sum.range && sum.range.from;
+        const t = sum.range && sum.range.to;
+        sum.months.forEach((m, i) => {
+          const notes = [];
+          if (i === 0 && f && f.d > 1) notes.push("from " + fmtDayShort(f));
+          if (i === sum.months.length - 1 && sum.partial.last && t) notes.push("to " + fmtDayShort(t));
+          row(m.y + "-" + pad2(m.m + 1), ...figures(m), notes.join(", "));
+        });
+      }
+      row("All", ...figures(sum.all), "");
+    }
+    gap();
+    row("By Ordinance and Gender");
+    row("Ordinance", "Total", "Women", "Men", "Couples", "Sex not stated");
+    TYPES.forEach((t, i) => {
+      if (i === SS) row(t.name, sum.all.byType[i], "", "", sum.all.couples, "");
+      else row(t.name, sum.all.byType[i], sum.all.womenBy[i], sum.all.menBy[i], "", sum.all.byType[i] - sum.all.womenBy[i] - sum.all.menBy[i]);
+    });
+    gap();
+    row("By Temple");
+    row("Temple", "Ordinances");
+    for (const x of sum.temples) row(x.name, x.n);
+    gap();
+    row("Where They Lived");
+    row("Country", "People");
+    for (const x of sum.countries) row(x.name, x.n);
+    gap();
+    row("When They Were Born");
+    row("Century", "People");
+    for (const x of sum.centuries) row(x.name, x.n);
+    if (sum.estimated) row("Note", sum.estimated + " " + (sum.estimated === 1 ? "is" : "are") + " estimated from a marriage or other event date.");
+    return "\uFEFF" + L.join("\r\n") + "\r\n";
+  }
+  // Hands the file to the browser: a link with a download name, pressed once and taken away
+  // again. (Its name is not the one FamilySearch's own file goes by, so holdCsv leaves it alone.)
+  function saveFile(name, text) {
+    try {
+      const a = el("a", "display:none;", null, { [ATTR]: "csv-link", download: name });
+      let url = "";
+      if (typeof Blob === "function" && typeof URL !== "undefined" && URL.createObjectURL) url = URL.createObjectURL(new Blob([text], { type: "text/csv;charset=utf-8" }));
+      a.setAttribute("href", url || "data:text/csv;charset=utf-8," + encodeURIComponent(text));
+      (document.body || document.documentElement).appendChild(a);
+      a.click();
+      a.remove();
+      if (url && typeof setTimeout === "function") setTimeout(() => URL.revokeObjectURL(url), 60000);
+      return true;
+    } catch (err) {
+      log("the summary's CSV file could not be saved:", String(err));
+      return false;
+    }
+  }
+  function downloadSummary(e) {
+    const sum = summary();
+    const name = csvName(sum.today);
+    const ok = saveFile(name, csvText(sum, state.counts));
+    log(ok ? "summary saved as " + name : "summary NOT saved");
+    const btn = e && e.target;
+    if (btn) btn.textContent = ok ? "Saved ✓" : "Could not save the file";
+    return ok;
   }
 
   // ---- the findings (to paste; no names, no person IDs) -------------------------------------
@@ -1197,7 +1317,7 @@
   FSSE.completed = {
     ATTR, TYPES, DOWNLOAD_ID, QUIET_MS, LOAD_TIMEOUT_MS, typeIndex, sexOf, parseDateText, parseDateRaw, rowDate, countryOf, centuryOf,
     AUTO_WAIT_MS, KEPT_KEY, KEPT_TTL_MS, KEPT_WAIT_MS, keep, readKept, dropKept, keptVerdict, autoStep, CSV_GRACE_MS, holdCsv, COLORS, GENDER, KEPT_V, birthGuess, foldOf, listCard, summarize, periods, yearsOf, niceStep, heatOf, receive, checkPress, isCompletedPage, enabled, findDownload, findAnchor,
-    headline, droppedNote, loadedAll, pressLoad, build, sync, removeAll, findingsText, copyFindings, tick, _state: state,
+    headline, droppedNote, loadedAll, pressLoad, build, sync, removeAll, findingsText, copyFindings, csvText, csvName, csvCell, downloadSummary, tick, _state: state,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FSSE.completed;
 })();
