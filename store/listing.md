@@ -56,6 +56,17 @@ feature guide were updated the same day (the help page names 1.1.0): the policy 
 saved file and says what a report e-mailed from the Extend bar contains. No new permission; the
 Data usage answer stays "Website content" only.
 
+**1.1.8 adds "Relationship under the name" (on by default):** on a person page, a line under the
+name and life span says how the person is related to the signed-in user. The extension presses
+FamilySearch's own View Relationship button when the page opens, keeps the viewer out of sight,
+closes it, and reads the relationship line from the answer the page receives. The same three texts
+changed on 2026-12-25 — the **Description** (one new bullet under RESEARCH AIDS, after the Quality
+Score bullet), the **Single purpose description** and the **Host permission justification** (still
+within 1,000 characters). Paste the versions below with the next upload, whichever build it
+carries from 1.1.8 on. The privacy policy and the help page were updated the same day (the help
+page names 1.1.8). No new permission; the Data usage answer stays "Website content" only.
+1.1.0 was submitted for review on 2026-12-24: upload nothing while that review is pending.
+
 ---
 
 ## Store listing tab
@@ -102,6 +113,8 @@ RESEARCH AIDS
 • A small 📍 map link after every place on the person page, the Sources tab and the Source Linker. On the linker, the record's place and the tree's place are compared on one map with the distance between them — a quick answer to "is this the same place?"
 
 • Hover the Data Quality Score badge for the number behind Low / Medium / High, the thresholds, and the changes that would raise it.
+
+• Under the name on a person page, a line says how that person is related to you ("My 3rd great-grandfather"), in the site's own words, without a click on View Relationship.
 
 • For signed-in members of The Church of Jesus Christ of Latter-day Saints, four links in the Temple menu, each marked with the extension's small icon. The fourth opens the Labs experiment "Families with Remaining Ordinances" and, while that experiment is off, offers to turn it on in Labs first.
 
@@ -150,7 +163,7 @@ as Google's icon guidance asks; the manifest keeps the unpadded icons).
 **Single purpose description:**
 
 ```
-Adds pre-filled genealogy record searches and research aids to FamilySearch Family Tree person pages: extra search entries in the page's own Search Records list (FamilySearch collections, Ancestry, MyHeritage, Findmypast, FreeBMD, GRO, ScotlandsPeople, RootsIreland, IrishGenealogy, newspaper archives), map links for the places the page shows, the number behind the Quality Score badge, links in the Temple menu, on the Temple reservations list the days left on each reservation with a link that extends an expiring one by pressing FamilySearch's own Unreserve and Request buttons after the user confirms and a summary (charts and a table) of what the user has reserved, and on the Temple Completed list a summary (charts and a table) of the ordinances completed from the user's reservations, whose figures the user can save as a CSV file. Everything acts on the FamilySearch page the user is viewing.
+Adds pre-filled genealogy record searches and research aids to FamilySearch Family Tree person pages: extra search entries in the page's own Search Records list (FamilySearch collections, Ancestry, MyHeritage, Findmypast, FreeBMD, GRO, ScotlandsPeople, RootsIreland, IrishGenealogy, newspaper archives), map links for the places the page shows, the number behind the Quality Score badge, a line saying how the person is related to the user, links in the Temple menu, on the Temple reservations list the days left on each reservation with a link that extends an expiring one by pressing FamilySearch's own Unreserve and Request buttons after the user confirms and a summary (charts and a table) of what the user has reserved, and on the Temple Completed list a summary (charts and a table) of the ordinances completed from the user's reservations, whose figures the user can save as a CSV file. Everything acts on the FamilySearch page the user is viewing.
 ```
 
 **Permission justification — `storage`:**
@@ -159,10 +172,10 @@ Adds pre-filled genealogy record searches and research aids to FamilySearch Fami
 Saves the user's settings (which menus and features are on, the regional Ancestry / Findmypast site they subscribe to) and, per person whose Sources tab the user opened, the titles of the sources already attached to that person, so searches whose collection is already attached can be marked; and the short list of FamilySearch Labs experiments the user has turned on, as the FamilySearch page itself last reported it, so the Temple menu's Labs link knows whether to open the experiment or offer to turn it on first. Stored in the browser only; nothing is sent anywhere.
 ```
 
-**Host permission justification** (the four content-script hosts; the dashboard's box takes 1,000 characters at most — found 2026-12-23, when the 1,459-character version was refused; this one is 972):
+**Host permission justification** (the four content-script hosts; the dashboard's box takes 1,000 characters at most — found 2026-12-23, when the 1,459-character version was refused; this one is 987):
 
 ```
-www.familysearch.org: reads the person page the user is viewing (names, dates, places, sources) and adds its search rows, map links and tooltip. For church members it also adds four links to the Temple menu; on the Temple reservations list, the days left, a summary, and an Extend link that presses FamilySearch's own Unreserve and Request buttons after the user confirms; on the Temple Completed list, a summary counted from the list the page loads when the extension presses FamilySearch's own Download List button. It makes no request of its own there; only the summary's totals are kept, in the tab's session storage, and a CSV file of them is saved only on the user's click. www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: these sites have no search URLs, so when the user clicks one of the extension's search entries a small script fills the site's own form from the URL fragment and presses Search. It does nothing when the user browses those sites.
+www.familysearch.org: reads the person page the user is viewing (names, dates, places, sources) and adds its search rows, map links and tooltip. It shows how the person is related to the user by pressing FamilySearch's own View Relationship button when the page opens and reading the page's answer. For church members it adds four links to the Temple menu; on the Temple reservations list, the days left, a summary, and an Extend link that presses FamilySearch's own Unreserve and Request buttons after the user confirms; on the Temple Completed list, a summary of the list the page loads when the extension presses FamilySearch's own Download List button. It makes no request of its own; only the summary's totals are kept (session storage); a CSV of them is saved only on the user's click. www.freebmd.org.uk, www.gro.gov.uk, www.scotlandspeople.gov.uk: no search URLs there, so on a click of one of the extension's search entries a script fills the site's own form and presses Search.
 ```
 
 **Are you using remote code?** No. (The map page embeds Google Maps in an iframe; no script is loaded from outside the package.)

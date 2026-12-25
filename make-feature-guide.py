@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.1.0"
+VERSION = "1.1.8"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -551,6 +551,15 @@ story += block(heading("Reservations summary: what you have reserved, and what i
 story += figure("guide-reservations-summary.png",
                 "The Reservations Summary, opened with <i>Show</i>, here with sample figures: the headline numbers, <i>Ready for the "
                 "Temple</i> by ordinance, and the months in which reservations expire.")   # the picture: make-reservations-picture.js (invented rows)
+
+story += block(heading("Relationship under the name: how the person is related to you"), [
+    "Under the name and life span on a person page, a line says how that person is related to you, in FamilySearch\u2019s "
+    "own words \u2014 <i>My 3rd great-grandfather</i> \u2014 or <i>Relationship Unknown</i>. Three dots show for about a second "
+    "while the answer is on its way; click the line for FamilySearch\u2019s chart.",
+    "FamilySearch works a relationship out only when its <b>View Relationship</b> button is pressed, so the extension presses "
+    "it for you when the page opens, out of sight, and keeps nothing once the tab closes. To switch it off: "
+    "<i>Relationship under the name</i> under <i>Person page</i> on the settings page.",
+])
 
 story += section("Good to know")
 story += bullets([
