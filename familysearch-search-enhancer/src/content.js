@@ -336,6 +336,17 @@
         console.warn("[FSSE] dqs tick failed", err);
       }
     }
+    // v1.1.1–2: on a person page the relationship to the signed-in user as a short text beside
+    // FamilySearch's View Relationship button; that button is pressed once, its viewer out of
+    // sight, so that the page itself asks for it (relation.js; its own settings switch, on by
+    // default since v1.1.8; a no-op on every other page).
+    if (FSSE.relation) {
+      try {
+        FSSE.relation.tick();
+      } catch (err) {
+        console.warn("[FSSE] relation tick failed", err);
+      }
+    }
     // v1.0.2: on a Labs experiment's own page that shows FamilySearch's "Page Not Found" (the
     // experiment is off for this account, or has ended), a banner offering FamilySearch's own
     // opt-in route (labs.js; a no-op on every other page).

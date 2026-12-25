@@ -130,12 +130,12 @@ const others = (page) => page.sections().filter((s) => s.title !== "Temple menu"
   await wait(20);
   check("page: a signed-in FamilySearch tab without a Temple menu → the Temple group is left out", temple(page) && temple(page).hidden === true, JSON.stringify(page.sections().map((s) => [s.title, s.hidden])));
   check("page: … and only that group — every other group is shown, in the usual order",
-    others(page).length === 7 && others(page).every((s) => !s.hidden) && page.sections().map((s) => s.title).join("|") === "Search Records menus|Extra menus|FamilySearch Center menus|Map pins 📍|Quality Score|Temple menu|Regional sites|Advanced",
+    others(page).length === 8 && others(page).every((s) => !s.hidden) && page.sections().map((s) => s.title).join("|") === "Search Records menus|Extra menus|FamilySearch Center menus|Map pins 📍|Quality Score|Person page|Temple menu|Regional sites|Advanced",
     page.sections().map((s) => s.title).join("|"));
   check("page: nothing takes the group's place (no note, no link) and its switches stay in the page for Restore defaults",
     // v1.0.8 / v1.0.27: the four links + the "extend reservations" switch and the window select ("rehearse only" moved to Advanced)
     // v1.0.35: + the "mark the added links" switch; v1.0.53: + the "Reservations summary" switch
-    page.doc.byId.groups.children.length === 8 && temple(page).sec.children.length === 3 && temple(page).sec.children[2].children.length === 9);
+    page.doc.byId.groups.children.length === 9 && temple(page).sec.children.length === 3 && temple(page).sec.children[2].children.length === 9);
   const advRows = (p) => { const d = p.sections().find((s) => s.title === "Advanced").sec.children[0]; return d.children[d.children.length - 1].children; };
   check("page, v1.0.27–28: the rehearsal switch and the demo switch are the last Advanced rows and are left out together with the Temple group; the other Advanced rows stay",
     advRows(page).length === 4 && /rehearse only/.test(advRows(page)[2].textContent) && advRows(page)[2].hidden === true && /Extend reservations: demo/.test(advRows(page)[3].textContent) && advRows(page)[3].hidden === true && advRows(page)[0].hidden === false && advRows(page)[1].hidden === false &&

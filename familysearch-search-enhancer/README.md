@@ -299,6 +299,52 @@ fetched beyond what the page already does. The thresholds (40 and 85) come from 
 scored people rather than FamilySearch documentation; the Low/Medium line is the less certain of
 the two — every Low seen so far scored exactly 0.
 
+### Relationship under the name
+
+FamilySearch works out how you are related to a person only when you click **View
+Relationship**. With **Relationship under the name** on (it is on unless you switch it off in the
+settings), the extension shows the answer without that click, on a line of its own under the name and life span, in the
+look of the life span line. It stays while you move around that person's page.
+
+```
+John Example
+29 August 1817 – 26 October 1885 • ABCD-123
+My 3rd great-grandfather
+
+[ View Tree ]  [ View Relationship ]  [ Follow ]
+```
+
+The line is kept, empty, from the moment the page opens, so the header does not jump when the
+answer arrives; the header is one line taller on every person page while the switch is on. On a
+header where the life span line is not found, the text goes beside the View Relationship button
+instead.
+
+**How it gets the answer.** When a person page opens, the extension presses FamilySearch's own
+View Relationship button once, keeps the viewer that opens out of sight, and closes it again as
+soon as FamilySearch's page has sent its request. The answer to that request is what you see.
+So for every person you open, FamilySearch works out one relationship, as if you had clicked the
+button yourself.
+
+- One press per person, per page load. No press while a dialog is open, while you are typing in
+  a box, or while the tab is in the background.
+- If anything is not as expected (the viewer does not appear, or will not close), the extension
+  stops: whatever it had hidden is shown again, so a viewer left open is simply there for you to
+  close, and no further press is made until the page is loaded again. The text then appears
+  after your own click on View Relationship.
+
+- The wording is FamilySearch's own, as its page receives it. "Relationship Unknown" is also
+  FamilySearch's wording: it found no path between you and the person, which is not proof that
+  there is none.
+- A click on the text opens FamilySearch's chart, exactly as the View Relationship button does.
+- **No request is made for this, and nothing is stored.** The extension reads the answer to the
+  request FamilySearch's own page sends when you open the viewer. It keeps only the description,
+  in the tab's memory; it is gone when the tab closes.
+- A small "…" appears on the relationship's line from the moment of a press, until the answer
+  arrives (about a second).
+- With **Console diagnostics** on, the console lines starting `[FSSE] relation:` say why a
+  press was held back, that it was made, how FamilySearch's viewer sat in the page, how it was
+  closed, and the answer.
+
 ### The Temple menu and the Labs experiment
 
 For signed-in church members the top-level **Temple** menu gains four links after *Ordinances
@@ -562,6 +608,7 @@ in a new tab; that page says which version it describes.
 | **FamilySearch Center menus** | Ancestry Institution · MyHeritage Library Edition | These two appear only where FamilySearch lists those rows — on a FamilySearch Center's network. Untick one and our menu goes, and FamilySearch's standard row comes back. |
 | **Map pins** | Person page (and the tree views' side panel) · Sources tab · Source Linker | No 📍 links on that kind of page; any already shown disappear within a second. |
 | **Quality Score** | the tooltip | Hovering the badge shows only what FamilySearch shows. |
+| **Person page** | Relationship under the name | Off: nothing is added to the header and nothing is pressed. On: the relationship is shown on a line under the name and life span; FamilySearch's own View Relationship button is pressed for you, out of sight, when the page opens. |
 | **Temple menu** | Temple Opportunities · Family Ordinance Opportunities · Remaining Temple Ordinances · Families with Remaining Ordinances | That link is not added (for the last one, no banner on its page either) — handy should FamilySearch start offering one of these tools itself. The whole group is left out of the settings page when an open, signed-in FamilySearch tab shows no Temple menu (see below). |
 | | Mark the links added to the Temple menu | On: the extension's small icon follows each of the four added links and their tooltips end "Added by Search Enhancer for FamilySearch." Off: the four links look like FamilySearch's own. |
 | | Extend reservations (on unless you switch it off) · the window in which an extension is offered (7 to 90 days, 14 by default) | On: the days left on every row, and — for reservations expiring inside the window — the Extend link on My Reservations (see above). Off: nothing is added there. |

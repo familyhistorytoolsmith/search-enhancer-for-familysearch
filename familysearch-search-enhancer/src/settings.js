@@ -70,6 +70,8 @@
     { id: "center", title: "FamilySearch Center menus", intro: "FamilySearch lists these two rows only on a FamilySearch Center's network, where they open without an account of your own. Each menu stands in for that row; untick one to get the standard row back.", columns: 2 },
     { id: "pins", title: "Map pins 📍", intro: "A small \"📍 map\" link after each place; a click locates it and opens Google Maps in one reused tab." },
     { id: "dqs", title: "Quality Score" },
+    // v1.1.1 — aids on the person page's header (the relationship beside View Relationship).
+    { id: "person", title: "Person page" },
     { id: "temple", title: "Temple menu", intro: "For signed-in church members: four new links are added to the Temple menu after Ordinances Ready. Untick any that are not needed." },
     { id: "hosts", title: "Regional sites", intro: "Select your desired regional website subscription:" },
     // v1.0.25 (Kevin, 2026-11-26): `collapsed` — the page shows the title alone; a click opens the body.
@@ -98,6 +100,11 @@
     { key: "pins.sources", group: "pins", label: "Sources tab", hint: "The place fields of an expanded record's indexed information.", default: true },
     { key: "pins.linker", group: "pins", label: "Source Linker", hint: "\"📍 compare\" between the record's and the tree's places, \"📍 map\" for the rest.", default: true },
     { key: "dqs.tooltip", group: "dqs", label: "Quality Score tooltip", hint: "Hovering the Low / Medium / High badge shows the number behind the word, the thresholds and the steps that would reach High (read from the page's own data).", default: true },
+    // v1.1.1–1.1.8 — the relationship under the name (src/relation.js): FamilySearch's own View
+    // Relationship button is pressed once when a person page opens, its viewer kept out of sight
+    // and closed again. ON by default since v1.1.8 (Kevin, 2026-12-25, after a dozen pages live);
+    // a stored off stays off.
+    { key: "person.relationship", group: "person", label: "Relationship under the name", hint: "Shows how the person is related to you on a line under the name and life span. FamilySearch's own button is pressed for you, out of sight, when the page opens. Nothing is kept after the tab closes.", default: true },
     { key: "site.temple-opportunities", group: "temple", label: "Temple Opportunities", hint: "Ancestors with ordinances ready to reserve, close relatives first.", default: true },
     { key: "site.family-ordinance-opportunities", group: "temple", label: "Family Ordinance Opportunities", hint: "Select the available ordinances for the descendants of your ancestors.", default: true },
     { key: "site.remaining-ordinances", group: "temple", label: "Remaining Temple Ordinances", hint: "Further ordinances for people on your Completed list.", default: true },

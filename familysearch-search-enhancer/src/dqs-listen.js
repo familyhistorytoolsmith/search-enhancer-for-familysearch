@@ -50,6 +50,15 @@
 // qualifying event — and NO NAME is kept. Rows of the grouped view (one row per person) are left
 // out. Page memory only; still no request of ours.
 //
+// v1.1.1 — and the page's OWN request for the relationship between the signed-in user and the
+// person on the page, for src/relation.js (the text beside "View Relationship"; nothing is posted
+// while its switch is off):
+//   GET /service/tree/tree-data/user-relationship/v2/person/<PID>?showPortraits=true&enforceTemplePolicyEx=true
+// FamilySearch's page sends it only when its relationship viewer opens (read off its public
+// scripts, 2026-12-25): 200 carries `relationshipDescription`, 204 means no relationship was
+// found, anything else is an error. Kept per PID in page memory: the description and the target's
+// relationship code, nothing else — no names, portraits or generations. Still no request of ours.
+//
 // No FSSE namespace here (page world). Exported for tests via module.exports when run in
 // node: install(win) wires a fake window.
 (() => {
@@ -306,8 +315,33 @@
     }
   }
 
+  // ---- the relationship to the signed-in user (v1.1.1) ----
+  const REL_RE = /\/service\/tree\/tree-data\/user-relationship\/v2\/person\/([^/?#]+)(?:[?#]|$)/i;
+  // The only values a shape description may show: the description and the relationship codes.
+  // ("relationshipToPreviousDescription" can name a person, so it shows as a type only.)
+  const REL_SAFE = /^relationshipDescription$|^relationshipToPrevious$|kinship/i;
+  // What a finished relationship request says, as FamilySearch's own viewer reads it: 200 with a
+  // body = found, 204 = no relationship, anything else = an error.
+  function relationOf(status, text) {
+    const st = Number(status) || 0;
+    const out = (state, desc, kin, shape) => ({ state, text: desc || "", kin: kin || "", status: st, shape: shape || "" });
+    if (st === 204) return out("none");
+    if (st !== 200) return out("error");
+    let json = null;
+    try {
+      json = JSON.parse(text);
+    } catch (_) {
+      return out("error", "", "", `not JSON (${String(text || "").length} chars)`);
+    }
+    if (!json || typeof json !== "object" || Array.isArray(json)) return out("error", "", "", typeof json);
+    const desc = typeof json.relationshipDescription === "string" ? short(json.relationshipDescription, 120) : "";
+    const tp = json.targetPerson && typeof json.targetPerson === "object" ? json.targetPerson : {};
+    const kin = typeof tp.relationshipToPrevious === "string" ? short(tp.relationshipToPrevious, 40) : "";
+    return out("found", desc, kin, shapeOf(json, 900, 3, REL_SAFE));
+  }
+
   // ---- the Completed list (v1.0.41) ----
-  const COMP_RE = /\/service\/tree\/tree-data\/completed-ordinances(?:\?([^#]*))?(?:#|$)/i;
+  const COMP_RE =/\/service\/tree\/tree-data\/completed-ordinances(?:\?([^#]*))?(?:#|$)/i;
   const COUNTS_RE = /\/service\/tree\/tree-data\/reservations\/list\/[^/?#]+\/counts(?:[?#]|$)/i;
   const MAX_COMP = 4000; // FamilySearch keeps at most 3,000 ordinances on the list
   const COMP_SAFE = /date|^type$|ordinanceType|gender|^sex$|templeCode|templeName|qualif|rtoId/i;
@@ -520,6 +554,64 @@
         /* never break the page */
       }
     }
+    // v1.1.1 — the relationship per person: page memory only, posted once the isolated script asked.
+    const relCache = new Map(); // pid → { state: asked | found | none | error, text, kin, status, shape }
+    let relSubscribed = false;
+    const relPid = (url) => {
+      const m = REL_RE.exec(String(url || ""));
+      if (!m) return null;
+      try {
+        return decodeURIComponent(m[1]).toUpperCase();
+      } catch (_) {
+        return m[1].toUpperCase();
+      }
+    };
+    function postRel(pid) {
+      const v = relCache.get(pid);
+      if (!relSubscribed || !v) return;
+      try {
+        win.postMessage({ source: FROM_PAGE, type: "FSSE_RELATION", pid, state: v.state, text: v.text, kin: v.kin, status: v.status, shape: v.shape }, origin());
+      } catch (_) {
+        /* never break the page */
+      }
+    }
+    const relAnswered = (v) => !!v && (v.state === "found" || v.state === "none");
+    function setRel(pid, v) {
+      relCache.delete(pid);
+      relCache.set(pid, v);
+      while (relCache.size > MAX_CACHE) relCache.delete(relCache.keys().next().value);
+      postRel(pid);
+    }
+    // The page asks: "asked", unless an answer is already known (it stays until a new one lands,
+    // and is passed on again — relation.js then knows which person the page asked about).
+    function relAsked(url) {
+      const pid = relPid(url);
+      if (!pid) return;
+      if (relAnswered(relCache.get(pid))) return void postRel(pid);
+      setRel(pid, { state: "asked", text: "", kin: "", status: 0, shape: "" });
+    }
+    // The request ended with this status and body. An error never replaces a known answer.
+    function relDone(url, status, text) {
+      try {
+        const pid = relPid(url);
+        if (!pid) return;
+        const v = relationOf(status, text);
+        if (v.state === "error" && relAnswered(relCache.get(pid))) return;
+        setRel(pid, v);
+      } catch (_) {
+        /* ignore */
+      }
+    }
+    // The request is over, whatever happened: one still "asked" got no answer (network, abort).
+    function relEnded(url) {
+      try {
+        const pid = relPid(url);
+        const v = pid && relCache.get(pid);
+        if (v && v.state === "asked") setRel(pid, { state: "error", text: "", kin: "", status: 0, shape: "" });
+      } catch (_) {
+        /* ignore */
+      }
+    }
     const compKey = (method, url) => String(method || "GET").toUpperCase() + " " + maskUrl(url);
     function handleCompleted(u, text, method) {
       let json = null;
@@ -663,10 +755,11 @@
         return "";
       }
     };
-    const watched = (url) => SCORES_RE.test(url) || isLabsUrl(url) || RES_ANY_RE.test(url) || COMP_RE.test(url);
+    const watched = (url) => SCORES_RE.test(url) || isLabsUrl(url) || RES_ANY_RE.test(url) || COMP_RE.test(url) || REL_RE.test(url);
     // A reservations request leaves its address in the trace as it is made, read or not.
     const noteRequest = (method, url) => {
       try {
+        if (REL_RE.test(url)) relAsked(url);
         if (RES_ANY_RE.test(url)) traceRequest(method, url);
         if (COMP_RE.test(url)) {
           compPending++;
@@ -694,6 +787,20 @@
             p.then(
               (res) => {
                 try {
+                  if (REL_RE.test(url)) {
+                    // every status counts here: 204 = no relationship, an error = no answer
+                    const st = res ? res.status : 0;
+                    if (res && st === 200 && typeof res.clone === "function") {
+                      res
+                        .clone()
+                        .text()
+                        .then(
+                          (t) => relDone(url, st, t),
+                          () => relDone(url, 0, "")
+                        );
+                    } else relDone(url, st, "");
+                    return;
+                  }
                   if (res && res.ok && typeof res.clone === "function") {
                     res
                       .clone()
@@ -710,7 +817,10 @@
                   settle(url);
                 }
               },
-              () => settle(url)
+              () => {
+                relEnded(url);
+                settle(url);
+              }
             );
           }
         } catch (_) {
@@ -744,6 +854,16 @@
               noteRequest(method, url);
               this.addEventListener("load", () => {
                 try {
+                  if (REL_RE.test(url)) {
+                    // every status counts here: 204 = no relationship, an error = no answer
+                    let t = "";
+                    if (this.status === 200) {
+                      if (this.responseType === "json") t = this.response ? JSON.stringify(this.response) : "";
+                      else if (!this.responseType || this.responseType === "text") t = this.responseText || "";
+                    }
+                    relDone(url, this.status, t);
+                    return;
+                  }
                   if (this.status < 200 || this.status >= 300) return;
                   if (this.responseType === "json" && this.response) handleText(url, JSON.stringify(this.response), reqBody, method);
                   else if (!this.responseType || this.responseType === "text") handleText(url, this.responseText, reqBody, method);
@@ -753,6 +873,7 @@
                 }
               });
               if (COMP_RE.test(url)) this.addEventListener("loadend", () => settle(url));
+              if (REL_RE.test(url)) this.addEventListener("loadend", () => relEnded(url));
             }
           } catch (_) {
             /* ignore */
@@ -780,6 +901,11 @@
           if (compCache.size || compCounts) postComp();
           return;
         }
+        if (e.data.type === "FSSE_RELATION_REQUEST") {
+          relSubscribed = true; // from here on every relationship request and answer is passed on
+          for (const k of relCache.keys()) postRel(k);
+          return;
+        }
         if (e.data.type !== "FSSE_DQS_REQUEST") return;
         const pid = e.data.pid ? String(e.data.pid).toUpperCase() : null;
         if (pid) {
@@ -792,11 +918,11 @@
       }
     });
 
-    return { cache, handleText, labs: () => labsCache, reservations: resState, completed: compState };
+    return { cache, handleText, labs: () => labsCache, reservations: resState, completed: compState, relations: () => relCache };
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, mergeRows, sketchRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
+    module.exports = { REL_RE, relationOf, SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, mergeRows, sketchRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
   } else if (typeof window !== "undefined") {
     install(window);
   }
