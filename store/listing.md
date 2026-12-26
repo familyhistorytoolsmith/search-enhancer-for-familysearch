@@ -23,8 +23,9 @@ carries. Newest: `search-enhancer-for-familysearch-v1.1.0.zip` (built 2026-12-23
 `E9B88191345CD7A31E415CCC97D7EC11CCBFA2DEBAC37077555411E0ACB5A615` — the Completed Summary with its
 CSV download, the Reservations Summary, Extend reservations with its Success / Stopped bars and
 one tick box for a whole card, the icon on the added Temple links, NewspaperArchive entries).
-NOT yet uploaded to the store. The store copy is 1.0.34 (read off the public store page on
-2026-12-23).
+LIVE in the store: submitted for review about midnight on 2026-12-23 / 24, and the public store
+page read "Version 1.1.0 · Updated December 24, 2026" on 2026-12-25 (so the review took under a
+day). 1.1.8 has not been built as a zip or uploaded.
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
@@ -65,7 +66,7 @@ Score bullet), the **Single purpose description** and the **Host permission just
 within 1,000 characters). Paste the versions below with the next upload, whichever build it
 carries from 1.1.8 on. The privacy policy and the help page were updated the same day (the help
 page names 1.1.8). No new permission; the Data usage answer stays "Website content" only.
-1.1.0 was submitted for review on 2026-12-24: upload nothing while that review is pending.
+1.1.0 is live in the store since 2026-12-24, so nothing is pending and 1.1.8 can be uploaded.
 
 ---
 
@@ -142,7 +143,21 @@ FamilySearch is a trademark of FamilySearch/Intellectual Reserve, Inc., and may 
 **Store icon:** `store/icon128-padded.png` (128 × 128, the artwork at 96 px on a 16 px transparent margin,
 as Google's icon guidance asks; the manifest keeps the unpadded icons).
 
-**Screenshots:** 1 to 5 at 1280 × 800 (PNG or JPEG). Deceased relatives only. Suggested five:
+**Screenshots:** 1 to 5 at 1280 × 800 (PNG or JPEG). Deceased relatives only.
+
+**The set to upload with 1.1.8 (decided 2026-12-25), in this order:**
+1. `screenshot-1-search-records-before-after.png` (unchanged)
+2. `screenshot-2-partner-menus.png` (unchanged)
+3. `screenshot-3b-relationship-quality-score.png` (NEW, takes the GRO picture's place) — "How is this person related to you? It is under the name": the header of a person page (a deceased relative, born 1876) with the relationship line under the name and life span, an arrow marking it "added by the extension · no click needed"; below it "And the number behind the Quality Score badge": the tooltip of the old picture 5 and three short paragraphs. Built by `python make-store-screenshots.py 2.6 store/captures/2.6-relationship.png store/captures/2.5-tooltip.jpg`. Only the header below the page's maroon bar is used, so the account name and portrait are not in it.
+4. `screenshot-4-source-linker-map.png` (unchanged)
+5. `screenshot-5b-temple-summaries.png` (NEW, takes the Quality Score + settings picture's place) — "For church members: the ordinances completed from your reservations": the Completed Summary from its headline through the totals, the by-ordinance tiles and the Month by Month chart, and under it the Reservations Summary's title line; sample figures (invented rows), said so in the subtitle. Built by `python make-store-screenshots.py 2.7 store/guide-reservations-summary.png store/guide-completed-summary.png`.
+
+On the Store listing tab: remove pictures 3 and 5, upload the two new files, and drag them into the
+order above. Picture 3 shows the relationship line, which only 1.1.8 has, so the new pictures go up in
+the same submission as the 1.1.8 package, not before. The help page and the feature guide keep the
+first five pictures (the GRO and settings ones stay in this folder under their own names).
+
+**The five on the store since 2026-11 (through 1.1.0):**
 1. READY (2026-11-03): `screenshot-1-search-records-before-after.png` — the Search Records panel before and after, side by side (Mary Ann Bellwood MPRH-2W3, 1833–1907), the FamilySearch ▸ menu open with its CENSUS and BIRTH groups and the ✓ already-attached marks; built by `python make-store-screenshots.py 2.1 store/captures/2.1-before.jpg store/captures/2.1-after.jpg` at the repo root;
 2. READY (2026-11-03): `screenshot-2-partner-menus.png` — two partner menus side by side: Findmypast ▸ open on Doris Marjorie Withers LHWF-ZSP (1902–1980; the whole card, so the FamilySearch / Ancestry / MyHeritage rows show every partner row is a menu; ALL RECORDS · CENSUS · CIVIL RECORDS · PARISH RECORDS with her maiden / married split) and Ancestry ▸ open on George Wilson Stephenson MPRC-39D (1832–1889; the same groups plus FAMILY TREES); `python make-store-screenshots.py 2.2 store/captures/2.2-findmypast.jpg store/captures/2.2-ancestry.jpg`;
 3. READY (2026-11-03): `screenshot-3-gro-index.png` — the GRO Index ▸ menu open on Doris Marjorie Withers ("GRO births — 1902 ±2"), what the click does beside it, and the gro.gov.uk results strip the click produced across the bottom (one record, mother's maiden surname MILNER); `python make-store-screenshots.py 2.3 store/captures/2.3-gro-menu.jpg store/captures/2.3-gro-results.jpg` (the checklist proposed FreeBMD too — the site was down when the captures were taken);

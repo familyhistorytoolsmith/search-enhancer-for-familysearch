@@ -6,7 +6,17 @@ person page at his usual zoom, the Search Records card in the right column at x 
     python make-store-screenshots.py 2.3 gro-menu.jpg gro-results.jpg [out.png]
     python make-store-screenshots.py 2.4 linker.jpg map.jpg [out.png]
     python make-store-screenshots.py 2.5 tooltip.jpg settings.jpg [out.png]
+    python make-store-screenshots.py 2.6 person-page.png tooltip.jpg [out.png]
+    python make-store-screenshots.py 2.7 guide-reservations-summary.png guide-completed-summary.png [out.png]
 
+2.6 - (proposed 2026-12-25, to take the GRO picture's place) the relationship under the name: across the
+      top the person page's header with the line the extension adds, an arrow naming it; below it the
+      Quality Score tooltip (the 2.5 capture again) and three short paragraphs. Only the header below
+      the page's maroon bar is used, so the account name and portrait never reach the output.
+2.7 - (proposed 2026-12-25, to take the Quality Score + settings picture's place) for church members:
+      the Completed Summary from its top through the Month by Month chart, and under it the
+      Reservations Summary's title line, cut from the sample-figure pictures (invented rows) the two
+      make-*-picture.js scripts write.
 2.1 - the Search Records card before and after, side by side (the release checklist's item 2.1). Both
       captures must be the same person at the same scroll position, so the card sits at the same place;
       the card is located by its border lines, cropped, scaled to one width and laid out left (before)
@@ -494,7 +504,158 @@ def compose25(tooltip_path, settings_path, out_path, top=100):
     print("wrote", out_path, out.size, "card", card.size, "popup", pop.size, "text ends", y)
 
 
+# 2.6 crop points, measured on the capture (a person page with the relationship line; 3840x2160). The
+# page's maroon bar ends at y 499; the name's text rows are 545-616, the life span and ID 637-668, the
+# relationship line 700-741 (it ends at about x 1300), the three buttons 785-827 (FOLLOW ends at about
+# x 1460), and the rule under the header is at y 878. Everything right of the buttons is empty down to
+# that rule; the account name and portrait are ABOVE the maroon bar, outside the crop. The tooltip is
+# the 2.5 capture's Research Help card (ROWS_25) from just above its "Quality Score:" row.
+ROWS_26 = {
+    "header": {"box": (40, 506, 1899, 872), "fade": (0, 0)},
+    "line": (1300, 720),                            # the relationship line's right end and middle (source px)
+    "tooltip": {"box": (2456, 1060, 3520, 1714), "fade": (10, 10)},
+}
+
+
+def compose26(person_path, tooltip_path, out_path):
+    person = Image.open(person_path).convert("RGB")
+    tip = Image.open(tooltip_path).convert("RGB")
+    canvas = Image.new("RGBA", (W, H), BG + (255,))
+    draw = ImageDraw.Draw(canvas)
+    title_f, sub_f, head_f = font("seguisb.ttf", 30), font("segoeui.ttf", 16), font("seguisb.ttf", 26)
+    lead_f, body_f, note_f = font("seguisb.ttf", 18), font("segoeui.ttf", 17), font("seguisb.ttf", 16)
+    card_w = 1200
+    x = (W - card_w) // 2
+
+    text_centered(draw, W / 2, 14, "How is this person related to you? It is under the name", title_f, NAVY)
+    text_centered(draw, W / 2, 55,
+                  "in FamilySearch\u2019s own words, without a click on View Relationship",
+                  sub_f, MUTED)
+
+    # the person page's header, with the line the extension adds
+    h = ROWS_26["header"]
+    top = 94
+    strip = fragment(person, h["box"], card_w, h["fade"], (True, True))
+    sh, pad = shadow_for(strip)
+    canvas.alpha_composite(sh, (x - pad, top - pad))
+    canvas.alpha_composite(strip, (x, top))
+    scale = card_w / (h["box"][2] - h["box"][0] + 1)
+    lx = x + round((ROWS_26["line"][0] - h["box"][0]) * scale) + 18
+    ly = top + round((ROWS_26["line"][1] - h["box"][1]) * scale)
+    ax = lx + 120
+    draw.line((lx, ly, ax, ly), fill=NAVY, width=2)
+    draw.polygon(((lx - 9, ly), (lx + 3, ly - 6), (lx + 3, ly + 6)), fill=NAVY)
+    draw.text((ax + 10, ly - 22), "added by the extension", font=note_f, fill=NAVY)
+    draw.text((ax + 10, ly + 1), "no click needed", font=font("segoeui.ttf", 15), fill=MUTED)
+
+    # below: the Quality Score tooltip, and what the two add
+    head_y = top + strip.height + 22
+    text_centered(draw, W / 2, head_y, "And the number behind the Quality Score badge", head_f, NAVY)
+    card_top = head_y + 50
+    t = ROWS_26["tooltip"]
+    src_h = t["box"][3] - t["box"][1] + 1
+    tip_w = round((H - 22 - card_top) * (t["box"][2] - t["box"][0] + 1) / src_h)
+    card = fragment(tip, t["box"], tip_w, t["fade"], (False, False))
+    sh, pad = shadow_for(card, t["fade"])
+    canvas.alpha_composite(sh, (x - pad, card_top - pad))
+    canvas.alpha_composite(card, (x, card_top))
+
+    tx = x + tip_w + 44
+    tw = W - 40 - tx
+    y = card_top + 6
+    blocks = (("Relationship under the name",
+               "FamilySearch works a relationship out only when its View Relationship button is pressed. "
+               "The extension presses it for you when the page opens, out of sight, and shows the answer "
+               "under the name. Click the line for FamilySearch\u2019s chart."),
+              ("Quality Score tooltip",
+               "FamilySearch shows the score as a word. Hover the badge for the number, the thresholds, and "
+               "the steps that would raise it, biggest gain first."),
+              ("Yours to switch off",
+               "Each has its own switch on the settings page. Nothing is kept once the tab closes."))
+    for lead, para in blocks:
+        draw.text((tx, y), lead, font=lead_f, fill=NAVY)
+        y += 28
+        for line in wrap(draw, para, body_f, tw):
+            draw.text((tx, y), line, font=body_f, fill=INK)
+            y += 24
+        y += 14
+    out = canvas.convert("RGB")
+    out.save(out_path, optimize=True)
+    print("wrote", out_path, out.size, "strip", strip.size, "tooltip", card.size, "card top", card_top,
+          "ends", card_top + card.height, "text ends", y, "text width", tw)
+
+
+# 2.7 - the Completed Summary, with a strip of the Reservations Summary under it, from the
+# sample-figure pictures (invented rows) that make-completed-picture.js and make-reservations-picture.js
+# write (2560 px wide, the real panels at 2x). Each panel is found by its border (the first and last
+# non-white columns and the first non-white row). The Completed Summary runs from its top to just under
+# the "Month by Month" card (its bottom border is at y 1504-1505, the By Gender card begins at 1534); the
+# Reservations Summary is its title, its one-line count and its buttons only (the tiles begin at y 159).
+# Kevin, 2026-12-25: "highlight the Completed Summary rather than the My reservations Summary" - the
+# first cut showed the Reservations Summary on top, to the end of its Ready for the Temple card.
+ROWS_27 = {
+    "completed": {"bottom": 1518, "fade": (0, 10)},
+    "reservations": {"bottom": 150, "fade": (0, 14)},
+}
+
+
+def panel_box(im, bottom):
+    """The panel's box in a sample-figure picture: its border columns, its top border row, and `bottom`."""
+    px = im.load()
+    w, h = im.size
+
+    def blank_col(cx):
+        return all(sum(px[cx, cy]) > 750 for cy in range(40, h - 40, 7))
+
+    def blank_row(cy):
+        return all(sum(px[cx, cy]) > 750 for cx in range(60, w - 60, 7))
+
+    left = next(cx for cx in range(w) if not blank_col(cx))
+    right = next(cx for cx in range(w - 1, -1, -1) if not blank_col(cx))
+    top = next(cy for cy in range(h) if not blank_row(cy))
+    return left, top, right, bottom
+
+
+def compose27(res_path, comp_path, out_path):
+    res = Image.open(res_path).convert("RGB")
+    comp = Image.open(comp_path).convert("RGB")
+    canvas = Image.new("RGBA", (W, H), BG + (255,))
+    draw = ImageDraw.Draw(canvas)
+    title_f = font("seguisb.ttf", 30)
+
+    text_centered(draw, W / 2, 8, "For church members: the ordinances completed from your reservations",
+                  title_f, NAVY)
+    text_centered(draw, W / 2, 47,
+                  "the Completed Summary, above FamilySearch\u2019s own Completed list, shown here with sample "
+                  "figures \u00b7 a Reservations Summary sits above My Reservations in the same way",
+                  font("segoeui.ttf", 14), MUTED)
+
+    # one width for both panels, the largest at which the two fit under the title
+    top, gap, floor = 76, 12, H - 10
+    parts = [(comp, "completed"), (res, "reservations")]
+    boxes = [panel_box(im, ROWS_27[key]["bottom"]) for im, key in parts]
+    src_w = boxes[0][2] - boxes[0][0] + 1
+    src_h = sum(bx[3] - bx[1] + 1 for bx in boxes)
+    card_w = min(1100, int((floor - top - gap) * src_w / src_h))
+    x = (W - card_w) // 2
+
+    y = top
+    for (im, key), bx in zip(parts, boxes):
+        r = ROWS_27[key]
+        card = fragment(im, bx, card_w, r["fade"], (False, False))
+        sh, pad = shadow_for(card, r["fade"])
+        canvas.alpha_composite(sh, (x - pad, y - pad))
+        canvas.alpha_composite(card, (x, y))
+        print(key, card.size, "at", y, "ends", y + card.height)
+        y += card.height + gap
+    out = canvas.convert("RGB")
+    out.save(out_path, optimize=True)
+    print("wrote", out_path, out.size)
+
+
 SHOTS = {
+    "2.6": (compose26, 2, os.path.join("store", "screenshot-3b-relationship-quality-score.png")),
+    "2.7": (compose27, 2, os.path.join("store", "screenshot-5b-temple-summaries.png")),
     "2.5": (compose25, 2, os.path.join("store", "screenshot-5-quality-score-settings.png")),
     "2.4": (compose24, 2, os.path.join("store", "screenshot-4-source-linker-map.png")),
     "2.1": (compose21, 2, os.path.join("store", "screenshot-1-search-records-before-after.png")),
@@ -512,7 +673,9 @@ if __name__ == "__main__":
     fn(*paths, out)
     # The help page (docs/index.html) shows the same five images; GitHub Pages serves docs/ only, so
     # a default run keeps the page's copy in step.
+    # 2.6 and 2.7 are store pictures only: the page and the feature guide keep the first five, so a
+    # picture is copied only when the page already has one of that name.
     web = os.path.join("docs", "img")
-    if out == default_out and os.path.isdir(web):
+    if out == default_out and os.path.isfile(os.path.join(web, os.path.basename(out))):
         shutil.copyfile(out, os.path.join(web, os.path.basename(out)))
         print("copied to", web)
