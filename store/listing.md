@@ -18,14 +18,16 @@ Facts behind the choices (read off Google's dashboard docs 2026-10-30) are in CL
 ## Package tab
 
 Upload the newest `search-enhancer-for-familysearch-v<version>.zip`, built by `build-store-zip.ps1` at the
-repo root (manifest.json at the zip root; the script checks that) — the same file a GitHub Release
-carries. Newest: `search-enhancer-for-familysearch-v1.1.0.zip` (built 2026-12-23, SHA-256
-`E9B88191345CD7A31E415CCC97D7EC11CCBFA2DEBAC37077555411E0ACB5A615` — the Completed Summary with its
-CSV download, the Reservations Summary, Extend reservations with its Success / Stopped bars and
-one tick box for a whole card, the icon on the added Temple links, NewspaperArchive entries).
-LIVE in the store: submitted for review about midnight on 2026-12-23 / 24, and the public store
-page read "Version 1.1.0 · Updated December 24, 2026" on 2026-12-25 (so the review took under a
-day). 1.1.8 has not been built as a zip or uploaded.
+repo root (manifest.json at the zip root; the script checks that). Newest:
+`search-enhancer-for-familysearch-v1.1.8.zip` (built 2026-12-25, SHA-256
+`7AFBDD4E5F33E159F9081A3BFD2B72460572FA3D15635DC63B443CF1F8400F32` — 1.1.0 plus the relationship
+under the name). SUBMITTED FOR REVIEW on 2026-12-25, about 23:45 MST, with the three texts below
+and the two new pictures (see Screenshots) in the same submission. Upload nothing while that
+review is pending.
+The store copy is 1.1.0 (the Completed Summary with its CSV download, the Reservations Summary,
+Extend reservations with its Success / Stopped bars): submitted for review about midnight on
+2026-12-23 / 24, and the public store page read "Version 1.1.0 · Updated December 24, 2026" on
+2026-12-25, so that review took under a day.
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
