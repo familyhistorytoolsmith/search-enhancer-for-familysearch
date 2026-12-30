@@ -334,10 +334,17 @@ My half 1st cousin (Pym)
   a couple who share a surname show it once.
 - Where you share one ancestor only (the two lines come from different partners), it is that
   ancestor's own surname.
-- For a woman who is your direct ancestor it is her husband's surname on your line, then her
-  own: the couple you descend from. Nothing is added when his surname is the same as hers, or
-  when the tree names no father for her child (FamilySearch's chart then shows "Parent
-  [Unknown Name]" beside her): her own name already says all there is.
+- For a woman who is your direct ancestor it is the surname her child on your line bears, which
+  is the father's, then her own: the couple you descend from. Nothing is added when that child
+  bears her own surname (no father on record): her own name already says all there is.
+- **How the husband is found.** FamilySearch's answer names one shared ancestor for certain,
+  the one on the path. The partner it shows beside that person is only the *preferred* spouse,
+  who may be a later husband or wife and the parent of neither line. So when the shared
+  ancestor is a woman, the husband's surname is taken from the surname her children on the two
+  lines bear: both alike, that surname and hers; different, she alone is shared (a half
+  relationship). When the shared ancestor is a man, his children bear his surname whoever
+  their mother was, so the wife shown is the one FamilySearch's own chart shows beside him;
+  for a man with more than one wife on record she may be the wrong one.
 - No surname is added for yourself, your spouse, your descendants, your parents, a brother or
   sister from the same parents, or a man who is your direct ancestor (his surname is in his
   name). None is added either when the shared ancestor has no surname on record or is private.

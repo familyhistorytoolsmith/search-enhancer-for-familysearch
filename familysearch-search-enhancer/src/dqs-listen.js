@@ -57,8 +57,9 @@
 // FamilySearch's page sends it only when its relationship viewer opens (read off its public
 // scripts, 2026-12-25): 200 carries `relationshipDescription`, 204 means no relationship was
 // found, anything else is an error. Kept per PID in page memory: the description, the target's
-// relationship code and (v1.1.9–10, Kevin's ask) the SURNAMES of the common ancestor couple, worked
-// out by lineOf() below — nothing else: no given names, no person IDs, no portraits, no generations.
+// relationship code and (v1.1.9–14, Kevin's ask) the SURNAMES of the common ancestor couple, worked
+// out by lineOf() below from the surnames of the common ancestor, the partner shown with him and
+// the common ancestor's child on each line — nothing else: no given names, no person IDs, no portraits, no generations.
 // Still no request of ours.
 //
 // No FSSE namespace here (page world). Exported for tests via module.exports when run in
@@ -332,18 +333,19 @@
   // coParentIsPathPerson, coParentIsTargetPerson }; a person has `gender` ("MALE" / "FEMALE"),
   // `relationshipToPrevious` (ME, FATHER, MOTHER, SON, DAUGHTER, …) and
   // `nameConclusion.details { fullText, nameForms: [{ givenPart, familyPart, … }] }`.
-  // `sourceCoParent` / `destCoParent` on the apex = the two lines descend from the apex person
-  // by different partners (a half relationship); `coParent` = both lines descend from the couple.
+  // The apex `coParent` is the apex person's PREFERRED spouse, not necessarily a parent of either
+  // line (seen live); `sourceCoParent` / `destCoParent` are drawn by the viewer but were never
+  // seen in an answer and are not read.
   //
-  // lineOf() gives what to show after the description, or none. v1.1.10 (Kevin, the same day:
-  // "display '(Husband - Wife)' instead of just the male ancestor … to avoid confusion"): a
-  // couple is named by BOTH surnames, the husband's first, joined by " - ".
+  // lineOf() gives what to show after the description, or none (Kevin, 2026-12-29: "display in
+  // parenthesis the surname of the common ancestor", then both of a couple, the husband's
+  // first, joined by " - "):
   //   none  — the common ancestor is the user (self, spouse, descendants), a parent, a sibling
   //           from the same parents, a male direct ancestor (his surname is in his own name);
-  //   a female direct ancestor — her husband's surname on the user's line (the co-parent the
-  //           answer names) and her own: the couple she belongs to; none without such a man;
-  //   everyone else — the common ancestors' surnames: a couple as "Husband - Wife", one common
-  //           ancestor (the two lines come from different partners) by their own surname alone.
+  //   a female direct ancestor — the surname her child on the user's line bears (the
+  //           father's) and her own; none when that child bears her own surname;
+  //   everyone else — the common ancestors' surnames, "Husband - Wife", or one surname where
+  //           one ancestor is shared. See "WHAT THE ANSWER CAN BE TRUSTED FOR" in lineOf().
   // Anything not understood gives none (the line then reads as before). `why` says which rule
   // applied in counts and codes — never a name — for the console.
   const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
@@ -382,61 +384,78 @@
       const apex = apexes[0];
       const A = apex.person;
       const aSex = sexOf(A);
+      const own = surnameOf(A);
       const co = realPerson(apex.coParent) ? apex.coParent : null;
-      const src = realPerson(apex.sourceCoParent) ? apex.sourceCoParent : null;
-      const dst = realPerson(apex.destCoParent) ? apex.destCoParent : null;
-      const split = !!(src || dst);
       const coIsTarget = apex.coParentIsTargetPerson === true;
-      const sketch = `up ${up.length} · apex ${aSex || "?"}${co ? " + co-parent" : ""}${split ? " + separate co-parents" : ""}${coIsTarget ? " (co-parent is the person)" : ""} · down ${down.length}`;
-      // v1.1.13 — FamilySearch's own mark on a person, `commonAncestor`: when it says that only one
-      // of the two at the apex is a common ancestor (a half relationship drawn as a couple — Kevin's
-      // half uncle read "(X - Y)", X being the uncle's father alone), that one is named alone. No
-      // mark, or both marked alike = the couple, as before. The marks are part of the note.
+      // v1.1.14 — WHAT THE ANSWER CAN BE TRUSTED FOR (Kevin's charts of 2026-12-29). The apex
+      // `person` is the common ancestor on the path. The apex `coParent` is only that person's
+      // PREFERRED spouse: for a full aunt the chart named the grandmother's second husband, who is
+      // the parent of neither line; and `commonAncestor` was false on the co-parent in every case
+      // seen, a couple with both children included, so that mark says nothing (the v1.1.13 rule
+      // is gone; the marks stay in the note). So the partner is worked out from the CHILDREN:
+      //   a woman at the apex — the surname her child on each line bears is the father's. Both
+      //     lines alike → "Father - Her own"; the two differ → different fathers, she alone is
+      //     shared; the children bear her own surname → her own alone;
+      //   a man at the apex — his children bear his surname whoever the mother is, so the answer
+      //     cannot say which wife: the co-parent is shown with him, as FamilySearch's chart does.
       const mark = (p) => (isObj(p) && typeof p.commonAncestor === "boolean" ? p.commonAncestor : null);
       const say = (v) => (v === true ? "yes" : v === false ? "no" : "not stated");
       const marks = co ? ` [marked common: apex ${say(mark(A))}, co-parent ${say(mark(co))}]` : "";
-      const onlyA = !!co && mark(co) === false && mark(A) !== false;
-      const onlyCo = !!co && mark(A) === false && mark(co) === true;
+      const sketch = `up ${up.length} · apex ${aSex || "?"}${co ? " + co-parent" : ""}${coIsTarget ? " (co-parent is the person)" : ""} · down ${down.length}`;
       const give = (name, rule) => (name ? { line: name, why: `${sketch} → ${rule}${marks}` } : none(`${sketch} → ${rule}, but no surname on record${marks}`));
       if (!up.length) return none(`${sketch} → the common ancestor is you`);
-      // The husband on the user's line, for a woman at the apex.
-      // v1.1.11 — one surname twice says nothing ("(X - X)" under a woman named X, Kevin:
-      // "this one seems misleading"): the same surname is shown once.
+      // One surname, however it is spelt or cased ("Thackwell" / "Thackwel" / "THACK").
       const fold = (s) => String(s).normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
-      const sameName = (a, b) => !!a && !!b && fold(a) === fold(b);
-      const pair = (h, w) => (sameName(h, w) ? h : [h, w].filter(Boolean).join(" - "));
-      // Where the husband's surname comes from: the partner on the user's side, else the
-      // co-parent — only a man the answer itself names. v1.1.12: the surname of her child on the
-      // path no longer stands in (v1.1.9–11). Kevin's two charts settled it: FamilySearch does
-      // send the co-parent for a direct ancestor (a married ancestor's chart shows her husband as
-      // "Father" beside her), and where it sends none (no father on record for her child: the chart
-      // shows "Parent [Unknown Name]") a child's surname would name a husband who never was.
-      const husbandLine = () => {
-        const fromSrc = surnameOf(src);
-        if (fromSrc) return { name: fromSrc, from: "the partner on your side" };
-        const fromCo = co && !coIsTarget && sexOf(co) !== "F" ? surnameOf(co) : "";
-        return fromCo ? { name: fromCo, from: "the co-parent" } : { name: "", from: "" };
+      const oneEdit = (a, b) => {
+        if (Math.abs(a.length - b.length) > 1) return false;
+        let i = 0;
+        let j = 0;
+        let edits = 0;
+        while (i < a.length && j < b.length) {
+          if (a[i] === b[j]) { i++; j++; continue; }
+          if (++edits > 1) return false;
+          if (a.length > b.length) i++;
+          else if (b.length > a.length) j++;
+          else { i++; j++; }
+        }
+        return edits + (a.length - i) + (b.length - j) <= 1;
       };
+      const sameName = (a, b) => {
+        if (!a || !b) return false;
+        const x = fold(a);
+        const y = fold(b);
+        if (x === y) return true;
+        if (Math.min(x.length, y.length) < 5) return false;
+        return x.startsWith(y) || y.startsWith(x) || oneEdit(x, y);
+      };
+      const pair = (h, w) => (sameName(h, w) ? h : [h, w].filter(Boolean).join(" - "));
+      // The apex person's child on the user's line (the user's spouse, when the path runs through
+      // the spouse and the apex is the spouse's parent) and on the person's line.
+      const first = up[up.length - 1];
+      const mine = surnameOf(first.coParentIsPathPerson === true && up.length === 1 && realPerson(first.coParent) ? first.coParent : first.person);
+      const theirs = down.length ? surnameOf(down[0].person) : "";
+
       if (!down.length) {
         // The person stands in the common ancestor's own row: a direct ancestor, or the spouse of one.
         if (up.length === 1) return none(`${sketch} → a parent`);
-        if (coIsTarget) return give(aSex === "F" ? pair(husbandLine().name, surnameOf(A)) : pair(surnameOf(A), surnameOf(src)), "the spouse of a direct ancestor: that ancestor's own couple");
-        if (aSex === "M") return none(`${sketch} → a male direct ancestor`);
-        if (aSex !== "F") return none(`${sketch} → a direct ancestor, sex not stated`);
-        const h = husbandLine();
-        const own = surnameOf(A);
-        // No father of her child on record, or his surname is her own: her name at the top of the
-        // page already says all there is, as for a male direct ancestor.
-        if (!h.name) return none(`${sketch} → a female direct ancestor with no partner (or none with a surname) in the answer`);
-        if (sameName(h.name, own)) return none(`${sketch} → a female direct ancestor; the husband's surname (from ${h.from}) is the same as her own`);
-        return give(pair(h.name, own), `a female direct ancestor: her husband's surname on your line (from ${h.from}) and her own`);
+        if (!coIsTarget && aSex === "M") return none(`${sketch} → a male direct ancestor`);
+        if (aSex !== "F") return coIsTarget ? give(own, "the spouse of a direct ancestor: that ancestor's surname") : none(`${sketch} → a direct ancestor, sex not stated`);
+        // A woman: the father of her child on the user's line, by the surname that child bears.
+        if (!mine || sameName(mine, own)) {
+          return coIsTarget ? give(own, "the spouse of a female direct ancestor, whose child on your line bears her own surname") : none(`${sketch} → a female direct ancestor whose child on your line bears her own surname (or none)`);
+        }
+        return give(pair(mine, own), "a female direct ancestor: the surname her child on your line bears, and her own");
       }
-      if (up.length === 1 && down.length === 1 && !split && !onlyA && !onlyCo) return none(`${sketch} → a sibling from the same parents${marks}`);
-      if (split || !co) return give(surnameOf(A), "one common ancestor");
-      if (onlyA) return give(surnameOf(A), "one common ancestor: the co-parent is marked as not common");
-      if (onlyCo) return give(surnameOf(co), "one common ancestor: the co-parent alone is marked common");
-      const husband = aSex === "M" ? A : sexOf(co) === "M" || aSex === "F" ? co : A;
-      return give(pair(surnameOf(husband), surnameOf(husband === A ? co : A)), "a common ancestor couple: both surnames, the husband's first");
+      if (aSex === "F") {
+        if (mine && theirs && !sameName(mine, theirs)) return give(own, "one common ancestor: her children on the two lines bear different surnames");
+        if (up.length === 1 && down.length === 1) return none(`${sketch} → a sibling from the same parents`);
+        if (!mine || !theirs) return give(own, "a woman at the top; a child's surname is missing, so hers alone");
+        if (sameName(mine, own)) return give(own, "a woman at the top whose children bear her own surname");
+        return give(pair(mine, own), "a common ancestor couple: the surname her children on both lines bear, and her own");
+      }
+      if (up.length === 1 && down.length === 1) return none(`${sketch} → a sibling from the same parents${marks}`);
+      if (!co) return give(own, "a man at the top with no partner in the answer");
+      return give(pair(own, surnameOf(co)) || surnameOf(co), "a man at the top: his surname and the partner FamilySearch's chart shows with him");
     } catch (_) {
       return none("the answer could not be read");
     }

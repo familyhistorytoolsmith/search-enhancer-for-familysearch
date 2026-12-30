@@ -18,8 +18,8 @@
 // the description is followed by that surname in brackets. v1.1.10 (the same day: "display
 // '(Husband - Wife)' instead of just the male ancestor … to avoid confusion"): a couple is named
 // by both surnames, the husband's first — "My 3rd cousin twice removed (Thackwell - Pym)"; a
-// female direct ancestor by her husband's on the user's line and her own. dqs-listen.js works it
-// out from the same answer (lineOf) and passes on those surnames alone.
+// female direct ancestor by the surname her child on the user's line bears and her own.
+// dqs-listen.js works it out from the same answer (lineOf) and passes on those surnames alone.
 //
 // STEP 1 (v1.1.1) pressed nothing by itself: the text appeared once the user had opened View
 // Relationship for that person. Kevin's first look (2026-12-25) confirmed the reading — the page

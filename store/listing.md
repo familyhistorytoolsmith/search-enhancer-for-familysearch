@@ -69,14 +69,14 @@ within 1,000 characters). Paste the versions below with the next upload, whichev
 carries from 1.1.8 on. The privacy policy and the help page were updated the same day (the help
 page names 1.1.8). No new permission; the Data usage answer stays "Website content" only.
 
-**1.1.13 adds the shared ancestors' surnames to that line:** "My 3rd cousin twice removed
+**1.1.14 adds the shared ancestors' surnames to that line (built as 1.1.9–1.1.14):** "My 3rd cousin twice removed
 (Thackwell - Pym)" — the husband's surname and the wife's own for a couple, one surname where one
 ancestor is shared; nothing for self, spouse, descendants, parents, siblings from the same
 parents and male direct ancestors. Only ONE dashboard text changed on 2026-12-29 — the
 **Description** (the relationship bullet under RESEARCH AIDS); paste it with the next upload. The
 Single purpose description and the Host permission justification are unchanged ("reading the
 page's answer" still covers it). The privacy policy, the help page and the feature guide were
-updated the same day (the help page names 1.1.13): the policy now says the surnames are read
+updated the same day (the help page names 1.1.14): the policy now says the surnames are read
 and kept in memory only. No new permission; the Data usage answer stays "Website content" only.
 1.1.0 is live in the store since 2026-12-24, so nothing is pending and 1.1.8 can be uploaded.
 
