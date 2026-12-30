@@ -34,10 +34,92 @@ check("REL_RE leaves the other relationship addresses alone (by user id, by cont
 
 const found = listen.relationOf(200, JSON.stringify(ANSWER));
 check("200 with a body → found, with the description and the target's relationship code", found.state === "found" && found.text === "third great-grandfather" && found.kin === "FATHER" && found.status === 200);
-check("… and nothing else is kept: no name, no portrait, no generation", Object.keys(found).sort().join() === "kin,shape,state,status,text" && !/Quux|Barnaby|example\.org/.test(JSON.stringify(found)), JSON.stringify(found));
+check("… and nothing else is kept: no name, no portrait, no generation", Object.keys(found).sort().join() === "kin,line,shape,state,status,text,why" && found.line === "" && !/Quux|Barnaby|example\.org/.test(JSON.stringify(found)), JSON.stringify(found));
 check("… the shape shows the description and the code as values, everything else as a type", /relationshipDescription:string=third great-grandfather/.test(found.shape) && /relationshipToPrevious:string=FATHER/.test(found.shape) && /relationshipToPreviousDescription:string(?!=)/.test(found.shape), found.shape);
 check("204 → no relationship; another status → an error; a 200 that is not JSON → an error", listen.relationOf(204, "").state === "none" && listen.relationOf(500, "x").state === "error" && listen.relationOf(403, "").state === "error" && listen.relationOf(200, "<html>").state === "error" && listen.relationOf(200, "").state === "error");
 check("a 200 without a description is still found, with an empty text", listen.relationOf(200, "{\"generations\":[]}").state === "found" && listen.relationOf(200, "{\"generations\":[]}").text === "");
+
+// ---- v1.1.9: the surname of the common ancestor (every name invented) ----
+let pidN = 0;
+const person = (given, family, gender, kin, extra) => Object.assign({ id: "Z9" + String(++pidN).padStart(2, "0") + "-TST", gender, relationshipToPrevious: kin, relationshipToPreviousDescription: kin + " of someone", living: false,
+  nameConclusion: { details: { fullText: family ? given + " " + family : given, nameForms: [family ? { givenPart: given, familyPart: family } : { givenPart: given }] } } }, extra);
+const upSide = (list, first) => list.map((p, i) => ({ ascendingSide: Object.assign({ person: p, indexInPath: list.length - 1 - i }, i === list.length - 1 ? first : null), initialGeneration: i === list.length - 1 || undefined }));
+// answer(apex, [the user's side: the apex's child first … the user last], [the person's side: the apex's child first … the person last])
+const answer = (apex, up, down, desc) => {
+  const gens = [{ apex, finalGeneration: !down.length || undefined, initialGeneration: !up.length || undefined }].concat(upSide(up));
+  down.forEach((p, i) => { if (gens[i + 1]) gens[i + 1].descendingSide = { person: p }; else gens.push({ descendingSide: { person: p }, finalGeneration: i === down.length - 1 || undefined }); });
+  const target = down.length ? down[down.length - 1] : apex.person;
+  return { relationshipDescription: desc || "My relative", targetPerson: target, generations: gens };
+};
+const me = () => person("Tobias", "Wren", "MALE", "ME");
+const dad = () => person("Silas", "Wren", "MALE", "FATHER");
+const mum = () => person("Odette", "Marlowe", "FEMALE", "MOTHER");
+const L = (a) => listen.lineOf(a);
+const couple = { person: person("Ephraim", "Thackwell", "MALE", "FATHER", { commonAncestor: true }), coParent: person("Hester", "Pym", "FEMALE", "WIFE", { commonAncestor: true }) };
+const cousin = answer(couple, [person("Jabez", "Thackwell", "MALE", "FATHER"), mum(), me()], [person("Keziah", "Thackwell", "FEMALE", "DAUGHTER"), person("Linus", "Orrin", "MALE", "SON"), person("Mabel", "Orrin", "FEMALE", "DAUGHTER")], "My 2nd cousin");
+check("a cousin through a couple → both surnames, the husband's first", L(cousin).line === "Thackwell - Pym" && /up 3 · apex M \+ co-parent · down 3 → a common ancestor couple/.test(L(cousin).why), JSON.stringify(L(cousin)));
+const wifeFirst = answer({ person: couple.coParent, coParent: couple.person }, cousin.generations.slice(1).filter((g) => g.ascendingSide).map((g) => g.ascendingSide.person), [person("Keziah", "Thackwell", "FEMALE", "DAUGHTER")]);
+check("… also when the answer names the wife first", L(wifeFirst).line === "Thackwell - Pym", JSON.stringify(L(wifeFirst)));
+check("the rule's note names counts and codes, never a name or an ID", !/Thackwell|Pym|Wren|Marlowe|Orrin|Z9\d\d/.test(L(cousin).why + L(wifeFirst).why));
+const half = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER"), sourceCoParent: person("Ephraim", "Thackwell", "MALE", "HUSBAND"), destCoParent: person("Gideon", "Larch", "MALE", "HUSBAND") }, [dad(), me()], [person("Ruth", "Larch", "FEMALE", "DAUGHTER"), person("Amos", "Larch", "MALE", "SON")]);
+check("lines by different partners (a half relationship) → the one common ancestor's own surname", L(half).line === "Pym" && /one common ancestor/.test(L(half).why), JSON.stringify(L(half)));
+const lone = answer({ person: person("Ephraim", "Thackwell", "MALE", "FATHER") }, [dad(), me()], [person("Ruth", "Thackwell", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")]);
+check("a common ancestor with no partner on record → his own surname", L(lone).line === "Thackwell");
+const nephew = answer({ person: dad(), coParent: mum() }, [me()], [person("Ruth", "Wren", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")], "My nephew");
+check("a nephew (the common ancestors are the user's parents) → shown", L(nephew).line === "Wren - Marlowe");
+const oneName = answer({ person: person("Ephraim", "Thackwell", "MALE", "FATHER"), coParent: person("Hester", "", "FEMALE", "WIFE") }, [dad(), me()], [person("Ruth", "Thackwell", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")]);
+check("a couple with one surname on record → that one alone, no dangling hyphen", L(oneName).line === "Thackwell" && L(answer({ person: person("Ephraim", "", "MALE", "FATHER"), coParent: person("Hester", "Pym", "FEMALE", "WIFE") }, [dad(), me()], [person("Ruth", "Vane", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")])).line === "Pym");
+
+const maleLine = answer({ person: person("Ephraim", "Wren", "MALE", "FATHER"), coParent: person("Hester", "Pym", "FEMALE", "WIFE") }, [person("Jabez", "Wren", "MALE", "FATHER"), dad(), me()], [], "My great-grandfather");
+check("a male direct ancestor → none", L(maleLine).line === "" && /a male direct ancestor/.test(L(maleLine).why), JSON.stringify(L(maleLine)));
+const maternalMale = answer({ person: person("Ephraim", "Thackwell", "MALE", "FATHER") }, [mum(), me()], [], "My grandfather");
+check("… on the mother's side too (his surname is in his own name)", L(maternalMale).line === "");
+const grandma = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER"), coParent: person("Ephraim", "Thackwell", "MALE", "HUSBAND") }, [person("Odette", "Thackwell", "FEMALE", "MOTHER"), me()], [], "My grandmother");
+check("a female direct ancestor → her husband's surname on the user's line and her own", L(grandma).line === "Thackwell - Pym" && /a female direct ancestor/.test(L(grandma).why), JSON.stringify(L(grandma)));
+const grandmaAlone = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER") }, [person("Odette", "Thackwell", "FEMALE", "MOTHER"), me()], []);
+check("… with no partner in the answer → none: her child's surname never stands in for a husband's (v1.1.12)", L(grandmaAlone).line === "" && /no partner/.test(L(grandmaAlone).why), JSON.stringify(L(grandmaAlone)));
+const placeholder = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER"), coParent: { relationshipToPrevious: "PARENT", relationshipToPreviousDescription: "Parent" } }, [person("Jabez", "Thackwell", "MALE", "FATHER"), dad(), me()], []);
+check("… an unnamed \"Parent\" beside her (as the chart draws an unknown father) is no husband either", L(placeholder).line === "" && /no partner/.test(L(placeholder).why));
+const asFather = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER"), coParent: Object.assign(person("Ephraim", "Thackwell", "MALE", "FATHER"), { gender: undefined }) }, [person("Odette", "Thackwell", "FEMALE", "MOTHER"), me()], []);
+check("… a co-parent the answer labels FATHER counts as the husband, with or without a stated sex", L(asFather).line === "Thackwell - Pym");
+const grandmaSrc = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER"), sourceCoParent: person("Gideon", "Larch", "MALE", "HUSBAND") }, [person("Odette", "Larch", "FEMALE", "MOTHER"), me()], []);
+check("… the partner on the user's side counts first", L(grandmaSrc).line === "Larch - Pym");
+check("a parent → none, father or mother", L(answer({ person: dad(), coParent: mum() }, [me()], [])).line === "" && L(answer({ person: mum(), coParent: dad() }, [me()], [])).line === "" && /a parent/.test(L(answer({ person: mum() }, [me()], [])).why));
+// v1.1.11 — the same surname twice says nothing
+const sameWife = answer({ person: person("Hester", "Wren", "FEMALE", "MOTHER"), coParent: person("Ephraim", "Wren", "MALE", "HUSBAND") }, [person("Jabez", "Wren", "MALE", "FATHER"), dad(), me()], [], "My great-grandmother");
+check("a female direct ancestor whose husband bears her surname → none (her name already says it)", L(sameWife).line === "" && /the same as her own/.test(L(sameWife).why) && /from the co-parent/.test(L(sameWife).why), JSON.stringify(L(sameWife)));
+const sameChild = answer({ person: person("Hester", "Wren", "FEMALE", "MOTHER") }, [person("Jabez", "WREN", "MALE", "FATHER"), dad(), me()], []);
+check("… or with no partner in the answer and a child who bears her surname → none, never \"Wren - Wren\"", L(sameChild).line === "" && /no partner/.test(L(sameChild).why), JSON.stringify(L(sameChild)));
+check("a female direct ancestor with a husband of another surname: the note says where his came from", /from the co-parent\) and her own/.test(L(grandma).why) && !/child/.test(L(grandmaAlone).why) && /from the partner on your side/.test(L(grandmaSrc).why));
+const sameCouple = answer({ person: person("Ephraim", "Thackwell", "MALE", "FATHER"), coParent: person("Hester", "Thack-well", "FEMALE", "WIFE") }, [dad(), me()], [person("Ruth", "Thackwell", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")]);
+check("a cousin through a couple of one surname → that surname once", L(sameCouple).line === "Thackwell", JSON.stringify(L(sameCouple)));
+// v1.1.13 — FamilySearch's own commonAncestor marks
+const halfUncle = answer({ person: person("Hester", "Pym", "FEMALE", "MOTHER", { commonAncestor: true }), coParent: person("Gideon", "Larch", "MALE", "FATHER", { commonAncestor: false }) }, [mum(), me()], [person("Amos", "Larch", "MALE", "SON")], "My uncle");
+check("a couple of whom the answer marks only one as a common ancestor → that one alone (a half uncle)", L(halfUncle).line === "Pym" && /the co-parent is marked as not common \[marked common: apex yes, co-parent no\]/.test(L(halfUncle).why), JSON.stringify(L(halfUncle)));
+const onlyCoParent = answer({ person: person("Gideon", "Larch", "MALE", "FATHER", { commonAncestor: false }), coParent: person("Hester", "Pym", "FEMALE", "MOTHER", { commonAncestor: true }) }, [mum(), me()], [person("Amos", "Larch", "MALE", "SON")]);
+check("… whichever of the two it is", L(onlyCoParent).line === "Pym" && /the co-parent alone is marked common/.test(L(onlyCoParent).why));
+check("both marked, or neither → the couple, and the note carries the marks", /\[marked common: apex yes, co-parent yes\]/.test(L(cousin).why) && L(cousin).line === "Thackwell - Pym" && /\[marked common: apex not stated, co-parent not stated\]/.test(L(nephew).why) && L(nephew).line === "Wren - Marlowe");
+const halfSibMarked = answer({ person: mum(), coParent: Object.assign(person("Gideon", "Larch", "MALE", "FATHER"), { commonAncestor: false }) }, [me()], [person("Ruth", "Larch", "FEMALE", "DAUGHTER")]);
+check("a sibling whose other parent is marked as not common → the shared parent's surname", L(halfSibMarked).line === "Marlowe");
+const sibling = answer({ person: dad(), coParent: mum() }, [me()], [person("Ruth", "Wren", "FEMALE", "DAUGHTER")], "My sister");
+check("a sibling from the same parents → none (also with one parent on record)", L(sibling).line === "" && /a sibling from the same parents/.test(L(sibling).why) && L(answer({ person: dad() }, [me()], [person("Ruth", "Wren", "FEMALE", "DAUGHTER")])).line === "");
+const halfSib = answer({ person: mum(), sourceCoParent: dad(), destCoParent: person("Gideon", "Larch", "MALE", "HUSBAND") }, [me()], [person("Ruth", "Larch", "FEMALE", "DAUGHTER")], "My half sister");
+check("a half sibling → the shared parent's surname", L(halfSib).line === "Marlowe");
+check("the user themself, a child, a grandchild → none (the common ancestor is the user)", L(answer({ person: me(), indexInPath: 0 }, [], [])).line === "" && L(answer({ person: me() }, [], [person("Amos", "Wren", "MALE", "SON"), person("Ruth", "Wren", "FEMALE", "DAUGHTER")])).line === "" && /the common ancestor is you/.test(L(answer({ person: me() }, [], [person("Amos", "Wren", "MALE", "SON")])).why));
+check("a spouse (no common ancestor), no generations, not an object → none", L({ generations: [{ ascendingSide: { person: me(), coParent: person("Ada", "Finch", "FEMALE", "WIFE"), coParentIsTargetPerson: true }, initialGeneration: true, finalGeneration: true }] }).line === "" && L({}).line === "" && L(null).line === "" && L({ generations: "x" }).line === "");
+const step = answer({ person: person("Ephraim", "Thackwell", "MALE", "FATHER"), coParent: person("Dorcas", "Hale", "FEMALE", "WIFE"), coParentIsTargetPerson: true }, [person("Jabez", "Thackwell", "MALE", "FATHER"), mum(), me()], [], "The wife of my great-grandfather");
+check("the spouse of a direct ancestor → that ancestor's surname (the person is not the common ancestor)", L(step).line === "Thackwell" && /the spouse of a direct ancestor/.test(L(step).why), JSON.stringify(L(step)));
+const inLaw = answer(couple, [person("Jabez", "Thackwell", "MALE", "FATHER"), person("Ada", "Thackwell", "FEMALE", "DAUGHTER")], [person("Keziah", "Thackwell", "FEMALE", "DAUGHTER"), person("Linus", "Orrin", "MALE", "SON")], "My wife's 1st cousin");
+inLaw.generations[inLaw.generations.length - 1].ascendingSide = { person: me(), coParent: person("Ada", "Thackwell", "FEMALE", "WIFE"), coParentIsPathPerson: true, indexInPath: 0 };
+check("a relative of the user's spouse → the surnames of the spouse's common ancestors", L(inLaw).line === "Thackwell - Pym");
+const priv = answer({ person: { id: "PRIVATE", gender: "MALE", relationshipToPrevious: "FATHER" } }, [dad(), me()], [person("Ruth", "Vane", "FEMALE", "DAUGHTER"), person("Amos", "Vane", "MALE", "SON")]);
+check("a common ancestor without a name (private) → none, and the note says so", L(priv).line === "" && /no surname on record/.test(L(priv).why));
+check("surnameOf: the family part; none when only a given part is on record; the last word (a suffix left off) when the parts are not named; brackets never pass",
+  listen.surnameOf(person("Ephraim", "Thackwell", "MALE", "FATHER")) === "Thackwell" && listen.surnameOf(person("Ephraim", "", "MALE", "FATHER")) === "" &&
+  listen.surnameOf({ nameConclusion: { details: { fullText: "Ephraim  Thackwell Jr.", nameForms: [{ lang: "en" }] } } }) === "Thackwell" && listen.surnameOf({ nameConclusion: { details: { fullText: "Ephraim" } } }) === "" &&
+  listen.surnameOf({ nameConclusion: { details: { nameForms: [{ familyPart: "Thack(well) <x>" }] } } }) === "Thack well x" && listen.surnameOf(null) === "" && listen.surnameOf({ name: "Barnaby Quux" }) === "");
+const foundLine = listen.relationOf(200, JSON.stringify(cousin));
+check("relationOf passes on the couple's two surnames — no given name, no other surname, no person ID", foundLine.state === "found" && foundLine.line === "Thackwell - Pym" && foundLine.text === "My 2nd cousin" && !/Ephraim|Hester|Wren|Marlowe|Orrin|Jabez|Keziah|Mabel|Z9\d\d-TST/.test(JSON.stringify(foundLine)), JSON.stringify(foundLine));
 
 function fakeWindow(answer) {
   const win = { posted: [], listeners: {}, location: { origin: "https://www.familysearch.org" } };
@@ -87,7 +169,7 @@ function xhr(win, pid, status, body, how) {
   pending.fire("loadend");
   let m = rel(win);
   check("the answer arrives through XMLHttpRequest → found, posted as it lands", m.length === 2 && m[1].state === "found" && m[1].text === "third great-grandfather" && m[1].kin === "FATHER" && m[1].status === 200);
-  check("the message holds the person's ID, the state, the description, the code, the status and the shape — nothing else", Object.keys(m[1]).sort().join() === "kin,pid,shape,source,state,status,text,type" && !/Quux|Barnaby/.test(JSON.stringify(m[1])));
+  check("the message holds the person's ID, the state, the description, the code, the status and the shape — nothing else", Object.keys(m[1]).sort().join() === "kin,line,pid,shape,source,state,status,text,type,why" && !/Quux|Barnaby/.test(JSON.stringify(m[1])));
   xhr(win, "Z001-TST", 500, "oops");
   xhr(win, "Z001-TST", 0, "", "pending");
   m = rel(win);
@@ -114,6 +196,10 @@ function xhr(win, pid, status, body, how) {
   j.response = ANSWER;
   j.fire("load");
   check("a response read as JSON by the page is understood too", inst.relations().get("Z005-TST").state === "found" && inst.relations().get("Z005-TST").text === "third great-grandfather");
+
+  xhr(win, "Z006-TST", 200, JSON.stringify(cousin));
+  m = rel(win);
+  check("the message carries the common ancestor's surname and the rule's note", m[m.length - 1].pid === "Z006-TST" && m[m.length - 1].line === "Thackwell - Pym" && /common ancestor couple/.test(m[m.length - 1].why) && inst.relations().get("Z006-TST").line === "Thackwell - Pym");
 
   // fetch
   win = fakeWindow((input) => (/NONE-123/.test(String(input)) ? { status: 204 } : /FAIL-123/.test(String(input)) ? { status: 500, body: "x" } : /DROP-123/.test(String(input)) ? "reject" : { status: 200, body: JSON.stringify(ANSWER) }));
@@ -205,6 +291,9 @@ function xhr(win, pid, status, body, how) {
   check("the text for each state: FamilySearch's wording, its own \"Relationship Unknown\", a mark while asking, nothing for an error or nothing known",
     R.textFor({ state: "found", text: " third   great-grandfather " }) === "third great-grandfather" && R.textFor({ state: "none" }) === "Relationship Unknown" && R.textFor({ state: "asked" }) === "…" && R.textFor({ state: "error" }) === null && R.textFor(null) === null && R.textFor({ state: "found", text: "" }) === null);
   check("a very long description is cut short", R.textFor({ state: "found", text: "x".repeat(200) }).length === 90);
+  check("the common ancestor's surname follows in brackets; none → the description alone; never without a description",
+    R.textFor({ state: "found", text: "My 2nd cousin", line: " Thackwell " }) === "My 2nd cousin (Thackwell)" && R.textFor({ state: "found", text: "My 2nd cousin", line: "Thackwell - Pym" }) === "My 2nd cousin (Thackwell - Pym)" && R.textFor({ state: "found", text: "My father", line: "" }) === "My father" &&
+    R.textFor({ state: "found", text: "", line: "Thackwell" }) === null && R.textFor({ state: "none", line: "Thackwell" }) === "Relationship Unknown" && R.textFor({ state: "found", text: "x".repeat(200), line: "Thackwell" }).length === 90 + " (Thackwell)".length);
 
   settings.vals["person.relationship"] = false;
   R.receive({ pid: "Z001-TST", state: "found", text: "third great-grandfather", kin: "FATHER", status: 200 });
@@ -236,6 +325,14 @@ function xhr(win, pid, status, body, how) {
   first.fire("keydown", { key: "Enter" });
   first.fire("keydown", { key: "a" });
   check("Enter on the text presses it too; another key does not", viewRel.clicks === 2);
+
+  R.receive({ pid: "Z001-TST", state: "found", text: "My 2nd cousin", kin: "DAUGHTER", status: 200, line: "Thack(well) - Pym", why: "up 3 · apex M + co-parent · down 3 → a common ancestor couple: both surnames, the husband's first" });
+  R.tick();
+  check("an answer with a surname → the same element reads \"… (Surname)\", brackets in a surname never pass", chips().length === 1 && chips()[0] === first && first.textContent === "My 2nd cousin (Thackwell - Pym)" && R._state.known.get("Z001-TST").line === "Thackwell - Pym");
+  check("the console line names the surname and the rule (Console diagnostics)", logs.some((l) => /relation: Z001-TST — found "My 2nd cousin" \(target: DAUGHTER\); common ancestors: "Thackwell - Pym" — up 3/.test(l)), logs.slice(-2).join(" | "));
+  R.receive({ pid: "Z001-TST", state: "found", text: "third great-grandfather", kin: "FATHER", status: 200 });
+  R.tick();
+  check("an answer without one → the description alone again", first.textContent === "third great-grandfather" && logs.some((l) => /common ancestors: none shown/.test(l)));
 
   // a React re-render takes our chip away → it comes back
   first.remove();
@@ -325,7 +422,7 @@ function xhr(win, pid, status, body, how) {
   check("when the viewer closes, where the focus went is noted", /the viewer has closed — focus now: button\[testid=relationship-viewer-button\]/.test(logs[logs.length - 1] || ""), logs[logs.length - 1]);
   logs.length = 0;
   R.receive({ pid: "Z005-TST", state: "found", text: "first cousin twice removed", kin: "DAUGHTER", status: 200, shape: "{relationshipDescription:string=first cousin twice removed}" });
-  check("each answer is logged with its state, text and shape", /relation: Z005-TST — found "first cousin twice removed" \(target: DAUGHTER\); the answer's shape: \{relationshipDescription/.test(logs[0] || ""), logs[0]);
+  check("each answer is logged with its state, text and shape", /relation: Z005-TST — found "first cousin twice removed" \(target: DAUGHTER\); common ancestors: none shown; the answer's shape: \{relationshipDescription/.test(logs[0] || ""), logs[0]);
 
   // nothing stored, no request of ours
   const src = require("fs").readFileSync(path.join(SRC, "relation.js"), "utf8");

@@ -56,8 +56,10 @@
 //   GET /service/tree/tree-data/user-relationship/v2/person/<PID>?showPortraits=true&enforceTemplePolicyEx=true
 // FamilySearch's page sends it only when its relationship viewer opens (read off its public
 // scripts, 2026-12-25): 200 carries `relationshipDescription`, 204 means no relationship was
-// found, anything else is an error. Kept per PID in page memory: the description and the target's
-// relationship code, nothing else — no names, portraits or generations. Still no request of ours.
+// found, anything else is an error. Kept per PID in page memory: the description, the target's
+// relationship code and (v1.1.9–10, Kevin's ask) the SURNAMES of the common ancestor couple, worked
+// out by lineOf() below — nothing else: no given names, no person IDs, no portraits, no generations.
+// Still no request of ours.
 //
 // No FSSE namespace here (page world). Exported for tests via module.exports when run in
 // node: install(win) wires a fake window.
@@ -322,9 +324,127 @@
   const REL_SAFE = /^relationshipDescription$|^relationshipToPrevious$|kinship/i;
   // What a finished relationship request says, as FamilySearch's own viewer reads it: 200 with a
   // body = found, 204 = no relationship, anything else = an error.
+  // ---- v1.1.9 — the surname of the common ancestor (Kevin, 2026-12-29) ----
+  // The answer lists the path as FamilySearch's viewer draws it (read off its public script,
+  // chunk 50835, 2026-12-29): `generations` = one row with `apex` (the common ancestor) and rows
+  // with `ascendingSide` (the signed-in user's side) and / or `descendingSide` (the person's
+  // side), top row first. A side = { person, coParent, sourceCoParent, destCoParent, indexInPath,
+  // coParentIsPathPerson, coParentIsTargetPerson }; a person has `gender` ("MALE" / "FEMALE"),
+  // `relationshipToPrevious` (ME, FATHER, MOTHER, SON, DAUGHTER, …) and
+  // `nameConclusion.details { fullText, nameForms: [{ givenPart, familyPart, … }] }`.
+  // `sourceCoParent` / `destCoParent` on the apex = the two lines descend from the apex person
+  // by different partners (a half relationship); `coParent` = both lines descend from the couple.
+  //
+  // lineOf() gives what to show after the description, or none. v1.1.10 (Kevin, the same day:
+  // "display '(Husband - Wife)' instead of just the male ancestor … to avoid confusion"): a
+  // couple is named by BOTH surnames, the husband's first, joined by " - ".
+  //   none  — the common ancestor is the user (self, spouse, descendants), a parent, a sibling
+  //           from the same parents, a male direct ancestor (his surname is in his own name);
+  //   a female direct ancestor — her husband's surname on the user's line (the co-parent the
+  //           answer names) and her own: the couple she belongs to; none without such a man;
+  //   everyone else — the common ancestors' surnames: a couple as "Husband - Wife", one common
+  //           ancestor (the two lines come from different partners) by their own surname alone.
+  // Anything not understood gives none (the line then reads as before). `why` says which rule
+  // applied in counts and codes — never a name — for the console.
+  const isObj = (v) => !!v && typeof v === "object" && !Array.isArray(v);
+  const NAME_SUFFIX_RE = /^(?:jr|sr|junior|senior|ii|iii|iv|vi{1,3}|ix|esq)\.?$/i;
+  const tidyName = (s) => short(String(s).replace(/[()[\]{}<>"]/g, " "), 40);
+  function surnameOf(p) {
+    const d = isObj(p) && isObj(p.nameConclusion) && isObj(p.nameConclusion.details) ? p.nameConclusion.details : null;
+    if (!d) return "";
+    const forms = Array.isArray(d.nameForms) ? d.nameForms.filter(isObj) : [];
+    for (const f of forms) if (typeof f.familyPart === "string" && f.familyPart.trim()) return tidyName(f.familyPart);
+    // A form that names its parts but no family part = no surname on record.
+    if (forms.some((f) => "familyPart" in f || "givenPart" in f)) return "";
+    // The parts are not named as expected: the last word of the full name, a suffix left off.
+    const words = typeof d.fullText === "string" ? tidyName(d.fullText).split(" ").filter(Boolean) : [];
+    while (words.length > 1 && NAME_SUFFIX_RE.test(words[words.length - 1])) words.pop();
+    return words.length > 1 ? words[words.length - 1] : "";
+  }
+  function sexOf(p) {
+    if (!isObj(p)) return "";
+    const g = typeof p.gender === "string" ? p.gender.toUpperCase() : "";
+    if (g === "MALE" || g === "FEMALE") return g[0];
+    const k = typeof p.relationshipToPrevious === "string" ? p.relationshipToPrevious.toUpperCase() : "";
+    return /^(FATHER|SON|HUSBAND)$/.test(k) ? "M" : /^(MOTHER|DAUGHTER|WIFE)$/.test(k) ? "F" : "";
+  }
+  // A person the answer really names (the viewer's own "Parent" placeholder has neither).
+  const realPerson = (p) => isObj(p) && ((typeof p.id === "string" && p.id !== "" && p.id !== "PRIVATE") || isObj(p.nameConclusion));
+  function lineOf(json) {
+    const none = (why) => ({ line: "", why });
+    try {
+      const gens = isObj(json) && Array.isArray(json.generations) ? json.generations.filter(isObj) : [];
+      const side = (k) => gens.filter((g) => isObj(g[k])).map((g) => g[k]);
+      const apexes = side("apex");
+      const up = side("ascendingSide").reverse(); // from the signed-in user upwards
+      const down = side("descendingSide"); // from the common ancestor's child down to the person
+      if (apexes.length !== 1 || !isObj(apexes[0].person)) return none(`no common ancestor in the answer (${gens.length} generation(s), ${apexes.length} apex)`);
+      const apex = apexes[0];
+      const A = apex.person;
+      const aSex = sexOf(A);
+      const co = realPerson(apex.coParent) ? apex.coParent : null;
+      const src = realPerson(apex.sourceCoParent) ? apex.sourceCoParent : null;
+      const dst = realPerson(apex.destCoParent) ? apex.destCoParent : null;
+      const split = !!(src || dst);
+      const coIsTarget = apex.coParentIsTargetPerson === true;
+      const sketch = `up ${up.length} · apex ${aSex || "?"}${co ? " + co-parent" : ""}${split ? " + separate co-parents" : ""}${coIsTarget ? " (co-parent is the person)" : ""} · down ${down.length}`;
+      // v1.1.13 — FamilySearch's own mark on a person, `commonAncestor`: when it says that only one
+      // of the two at the apex is a common ancestor (a half relationship drawn as a couple — Kevin's
+      // half uncle read "(X - Y)", X being the uncle's father alone), that one is named alone. No
+      // mark, or both marked alike = the couple, as before. The marks are part of the note.
+      const mark = (p) => (isObj(p) && typeof p.commonAncestor === "boolean" ? p.commonAncestor : null);
+      const say = (v) => (v === true ? "yes" : v === false ? "no" : "not stated");
+      const marks = co ? ` [marked common: apex ${say(mark(A))}, co-parent ${say(mark(co))}]` : "";
+      const onlyA = !!co && mark(co) === false && mark(A) !== false;
+      const onlyCo = !!co && mark(A) === false && mark(co) === true;
+      const give = (name, rule) => (name ? { line: name, why: `${sketch} → ${rule}${marks}` } : none(`${sketch} → ${rule}, but no surname on record${marks}`));
+      if (!up.length) return none(`${sketch} → the common ancestor is you`);
+      // The husband on the user's line, for a woman at the apex.
+      // v1.1.11 — one surname twice says nothing ("(X - X)" under a woman named X, Kevin:
+      // "this one seems misleading"): the same surname is shown once.
+      const fold = (s) => String(s).normalize("NFD").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+      const sameName = (a, b) => !!a && !!b && fold(a) === fold(b);
+      const pair = (h, w) => (sameName(h, w) ? h : [h, w].filter(Boolean).join(" - "));
+      // Where the husband's surname comes from: the partner on the user's side, else the
+      // co-parent — only a man the answer itself names. v1.1.12: the surname of her child on the
+      // path no longer stands in (v1.1.9–11). Kevin's two charts settled it: FamilySearch does
+      // send the co-parent for a direct ancestor (a married ancestor's chart shows her husband as
+      // "Father" beside her), and where it sends none (no father on record for her child: the chart
+      // shows "Parent [Unknown Name]") a child's surname would name a husband who never was.
+      const husbandLine = () => {
+        const fromSrc = surnameOf(src);
+        if (fromSrc) return { name: fromSrc, from: "the partner on your side" };
+        const fromCo = co && !coIsTarget && sexOf(co) !== "F" ? surnameOf(co) : "";
+        return fromCo ? { name: fromCo, from: "the co-parent" } : { name: "", from: "" };
+      };
+      if (!down.length) {
+        // The person stands in the common ancestor's own row: a direct ancestor, or the spouse of one.
+        if (up.length === 1) return none(`${sketch} → a parent`);
+        if (coIsTarget) return give(aSex === "F" ? pair(husbandLine().name, surnameOf(A)) : pair(surnameOf(A), surnameOf(src)), "the spouse of a direct ancestor: that ancestor's own couple");
+        if (aSex === "M") return none(`${sketch} → a male direct ancestor`);
+        if (aSex !== "F") return none(`${sketch} → a direct ancestor, sex not stated`);
+        const h = husbandLine();
+        const own = surnameOf(A);
+        // No father of her child on record, or his surname is her own: her name at the top of the
+        // page already says all there is, as for a male direct ancestor.
+        if (!h.name) return none(`${sketch} → a female direct ancestor with no partner (or none with a surname) in the answer`);
+        if (sameName(h.name, own)) return none(`${sketch} → a female direct ancestor; the husband's surname (from ${h.from}) is the same as her own`);
+        return give(pair(h.name, own), `a female direct ancestor: her husband's surname on your line (from ${h.from}) and her own`);
+      }
+      if (up.length === 1 && down.length === 1 && !split && !onlyA && !onlyCo) return none(`${sketch} → a sibling from the same parents${marks}`);
+      if (split || !co) return give(surnameOf(A), "one common ancestor");
+      if (onlyA) return give(surnameOf(A), "one common ancestor: the co-parent is marked as not common");
+      if (onlyCo) return give(surnameOf(co), "one common ancestor: the co-parent alone is marked common");
+      const husband = aSex === "M" ? A : sexOf(co) === "M" || aSex === "F" ? co : A;
+      return give(pair(surnameOf(husband), surnameOf(husband === A ? co : A)), "a common ancestor couple: both surnames, the husband's first");
+    } catch (_) {
+      return none("the answer could not be read");
+    }
+  }
+
   function relationOf(status, text) {
     const st = Number(status) || 0;
-    const out = (state, desc, kin, shape) => ({ state, text: desc || "", kin: kin || "", status: st, shape: shape || "" });
+    const out = (state, desc, kin, shape, line) => ({ state, text: desc || "", kin: kin || "", status: st, shape: shape || "", line: (line && line.line) || "", why: (line && line.why) || "" });
     if (st === 204) return out("none");
     if (st !== 200) return out("error");
     let json = null;
@@ -337,7 +457,7 @@
     const desc = typeof json.relationshipDescription === "string" ? short(json.relationshipDescription, 120) : "";
     const tp = json.targetPerson && typeof json.targetPerson === "object" ? json.targetPerson : {};
     const kin = typeof tp.relationshipToPrevious === "string" ? short(tp.relationshipToPrevious, 40) : "";
-    return out("found", desc, kin, shapeOf(json, 900, 3, REL_SAFE));
+    return out("found", desc, kin, shapeOf(json, 900, 3, REL_SAFE), lineOf(json));
   }
 
   // ---- the Completed list (v1.0.41) ----
@@ -555,7 +675,7 @@
       }
     }
     // v1.1.1 — the relationship per person: page memory only, posted once the isolated script asked.
-    const relCache = new Map(); // pid → { state: asked | found | none | error, text, kin, status, shape }
+    const relCache = new Map(); // pid → { state: asked | found | none | error, text, kin, status, shape, line, why }
     let relSubscribed = false;
     const relPid = (url) => {
       const m = REL_RE.exec(String(url || ""));
@@ -570,7 +690,7 @@
       const v = relCache.get(pid);
       if (!relSubscribed || !v) return;
       try {
-        win.postMessage({ source: FROM_PAGE, type: "FSSE_RELATION", pid, state: v.state, text: v.text, kin: v.kin, status: v.status, shape: v.shape }, origin());
+        win.postMessage({ source: FROM_PAGE, type: "FSSE_RELATION", pid, state: v.state, text: v.text, kin: v.kin, status: v.status, shape: v.shape, line: v.line || "", why: v.why || "" }, origin());
       } catch (_) {
         /* never break the page */
       }
@@ -922,7 +1042,7 @@
   }
 
   if (typeof module !== "undefined" && module.exports) {
-    module.exports = { REL_RE, relationOf, SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, mergeRows, sketchRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
+    module.exports = { REL_RE, relationOf, lineOf, surnameOf, SCORES_RE, PREFS_RE, LABS_PREF, RES_ROWS_RE, RES_LIST_RE, RES_ANY_RE, isLabsUrl, labsOf, slim, slimRow, mergeRows, sketchRow, rowsOf, maskUrl, listIds, shapeOf, COMP_RE, COUNTS_RE, completedRowsOf, slimCompleted, install };
   } else if (typeof window !== "undefined") {
     install(window);
   }

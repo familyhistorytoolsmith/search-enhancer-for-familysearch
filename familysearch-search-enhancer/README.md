@@ -319,6 +319,29 @@ answer arrives; the header is one line taller on every person page while the swi
 header where the life span line is not found, the text goes beside the View Relationship button
 instead.
 
+**The surnames in brackets.** After the relationship come the surnames of the ancestors you
+share with that person, so you can see which line of your tree they belong to:
+
+```
+My 3rd cousin twice removed (Thackwell - Pym)
+The wife of my 2nd cousin (Marlowe - Vane)
+My 4th great-grandmother (Thackwell - Pym)
+My half 1st cousin (Pym)
+```
+
+- Where you both descend from a couple, both surnames are shown: the husband's first, then the
+  wife's own (maiden) surname. If only one of the two is on record, that one is shown alone;
+  a couple who share a surname show it once.
+- Where you share one ancestor only (the two lines come from different partners), it is that
+  ancestor's own surname.
+- For a woman who is your direct ancestor it is her husband's surname on your line, then her
+  own: the couple you descend from. Nothing is added when his surname is the same as hers, or
+  when the tree names no father for her child (FamilySearch's chart then shows "Parent
+  [Unknown Name]" beside her): her own name already says all there is.
+- No surname is added for yourself, your spouse, your descendants, your parents, a brother or
+  sister from the same parents, or a man who is your direct ancestor (his surname is in his
+  name). None is added either when the shared ancestor has no surname on record or is private.
+
 **How it gets the answer.** When a person page opens, the extension presses FamilySearch's own
 View Relationship button once, keeps the viewer that opens out of sight, and closes it again as
 soon as FamilySearch's page has sent its request. The answer to that request is what you see.
@@ -337,13 +360,14 @@ button yourself.
   there is none.
 - A click on the text opens FamilySearch's chart, exactly as the View Relationship button does.
 - **No request is made for this, and nothing is stored.** The extension reads the answer to the
-  request FamilySearch's own page sends when you open the viewer. It keeps only the description,
-  in the tab's memory; it is gone when the tab closes.
+  request FamilySearch's own page sends when you open the viewer. It keeps only the description
+  and those surnames, in the tab's memory; they are gone when the tab closes. The other
+  people on the path between you and the person are not kept.
 - A small "…" appears on the relationship's line from the moment of a press, until the answer
   arrives (about a second).
 - With **Console diagnostics** on, the console lines starting `[FSSE] relation:` say why a
   press was held back, that it was made, how FamilySearch's viewer sat in the page, how it was
-  closed, and the answer.
+  closed, the answer, and which rule gave the surname (or why none is shown).
 
 ### The Temple menu and the Labs experiment
 

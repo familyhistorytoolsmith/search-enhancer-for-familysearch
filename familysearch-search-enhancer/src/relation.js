@@ -13,6 +13,14 @@
 //   [ View Relationship ]  Relationship Unknown           (FamilySearch found no relationship)
 // A click on the text presses FamilySearch's button, so the chart opens as usual.
 //
+// v1.1.9 (Kevin, 2026-12-29: "display in parenthesis the surname of the common ancestor … not
+// needed for: self, parents, siblings from the same parents and male direct line ancestors"):
+// the description is followed by that surname in brackets. v1.1.10 (the same day: "display
+// '(Husband - Wife)' instead of just the male ancestor … to avoid confusion"): a couple is named
+// by both surnames, the husband's first — "My 3rd cousin twice removed (Thackwell - Pym)"; a
+// female direct ancestor by her husband's on the user's line and her own. dqs-listen.js works it
+// out from the same answer (lineOf) and passes on those surnames alone.
+//
 // STEP 1 (v1.1.1) pressed nothing by itself: the text appeared once the user had opened View
 // Relationship for that person. Kevin's first look (2026-12-25) confirmed the reading — the page
 // asks only on the click — and showed FamilySearch's wording ("My 3rd great-grandfather").
@@ -60,6 +68,7 @@
   const UNKNOWN_TEXT = "Relationship Unknown"; // FamilySearch's own wording
   const TIP = "Added by Search Enhancer for FamilySearch.\nClick for the chart.";
   const MAX_TEXT = 90;
+  const MAX_LINE = 84; // the common ancestors' surnames ("Husband - Wife")
   const PID_RE = /\/tree\/person\/(?:[a-z-]+\/)?([A-Z0-9]{4}-[A-Z0-9]{2,4})(?:[/?#]|$)/i;
   // The quiet press (step 2). false = step 1's behaviour: the text follows the user's own click.
   const QUIET_PRESS = true;
@@ -74,7 +83,7 @@
   const HIDE_CSS = "opacity:0 !important;pointer-events:none !important";
 
   const state = {
-    known: new Map(), // pid → { state, text, kin, status, shape }
+    known: new Map(), // pid → { state, text, kin, status, shape, line, why }
     asked: false, // the page-world script has been asked to pass relationships on
     askedAt: 0,
     on: false,
@@ -218,11 +227,16 @@
   // ---- the text ---------------------------------------------------------------------------
   // What the chip says for what is known: FamilySearch's description as received, its own
   // "Relationship Unknown" when it found none, "…" while the page is asking, nothing otherwise.
+  // v1.1.9 (Kevin's ask): the common ancestor's surname follows in brackets when the page-world
+  // script worked one out — "My 3rd cousin twice removed (Thackwell - Pym)"; see lineOf() in
+  // dqs-listen.js for when there is none.
   function textFor(v) {
     if (!v) return null;
     if (v.state === "found") {
       const t = clean(v.text);
-      return t ? (t.length > MAX_TEXT ? t.slice(0, MAX_TEXT - 1) + "…" : t) : null;
+      if (!t) return null;
+      const line = clean(v.line).slice(0, MAX_LINE);
+      return (t.length > MAX_TEXT ? t.slice(0, MAX_TEXT - 1) + "…" : t) + (line ? ` (${line})` : "");
     }
     if (v.state === "none") return UNKNOWN_TEXT;
     if (v.state === "asked") return "…";
@@ -918,10 +932,12 @@
   function receive(d) {
     const pid = String((d && d.pid) || "").toUpperCase();
     if (!pid || !d.state) return false;
-    const v = { state: String(d.state), text: clean(d.text), kin: clean(d.kin), status: Number(d.status) || 0, shape: String(d.shape || "") };
+    const v = { state: String(d.state), text: clean(d.text), kin: clean(d.kin), status: Number(d.status) || 0, shape: String(d.shape || ""), line: clean(d.line).replace(/[()]/g, "").slice(0, MAX_LINE), why: clean(d.why).slice(0, 200) };
     state.known.set(pid, v);
     const what =
-      v.state === "found" ? `found "${v.text}"${v.kin ? ` (target: ${v.kin})` : ""}` : v.state === "none" ? "no relationship found (HTTP 204)" : v.state === "asked" ? "the page is asking" : `no answer (HTTP ${v.status || "?"})`;
+      v.state === "found"
+        ? `found "${v.text}"${v.kin ? ` (target: ${v.kin})` : ""}; common ancestors: ${v.line ? `"${v.line}"` : "none shown"}${v.why ? ` — ${v.why}` : ""}`
+        : v.state === "none" ? "no relationship found (HTTP 204)" : v.state === "asked" ? "the page is asking" : `no answer (HTTP ${v.status || "?"})`;
     log(`relation: ${pid} — ${what}${v.shape ? `; the answer's shape: ${v.shape}` : ""}`);
     if (state.auto) {
       if (pid !== state.auto.pid) state.auto.other = pid;
