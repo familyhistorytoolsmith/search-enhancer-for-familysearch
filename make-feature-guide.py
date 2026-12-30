@@ -37,7 +37,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, "docs", "feature-guide.pdf")  # served by GitHub Pages
 ICONS = os.path.join(HERE, "familysearch-search-enhancer", "icons")
 PICTURES = os.path.join(HERE, "store")   # the marquee tile and the five store screenshots
-VERSION = "1.1.8"
+VERSION = "1.1.13"
 
 # ---------- fonts ----------
 F = r"C:\Windows\Fonts"
@@ -556,6 +556,9 @@ story += block(heading("Relationship under the name: how the person is related t
     "Under the name and life span on a person page, a line says how that person is related to you, in FamilySearch\u2019s "
     "own words \u2014 <i>My 3rd great-grandfather</i> \u2014 or <i>Relationship Unknown</i>. Three dots show for about a second "
     "while the answer is on its way; click the line for FamilySearch\u2019s chart.",
+    "After it come, in brackets, the surnames of the ancestors you share with that person \u2014 <i>My 3rd cousin twice "
+    "removed (Thackwell - Pym)</i>: the husband\u2019s, then the wife\u2019s own, or one surname where you share a single "
+    "ancestor. None is added for yourself, your parents, your brothers and sisters or a man who is your direct ancestor.",
     "FamilySearch works a relationship out only when its <b>View Relationship</b> button is pressed, so the extension presses "
     "it for you when the page opens, out of sight, and keeps nothing once the tab closes. To switch it off: "
     "<i>Relationship under the name</i> under <i>Person page</i> on the settings page.",
