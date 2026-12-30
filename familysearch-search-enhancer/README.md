@@ -399,14 +399,22 @@ The extension knows whether the experiment is on from the page's own data: Famil
 read the Labs preference at load, and the extension listens to that response, exactly as it does
 for the Quality Score — no request of its own. The row is always shown:
 
-- experiment on (or not known yet): the click opens the page;
-- experiment off: a confirm dialog, then FamilySearch's **own** opt-in link (the very link the
+- experiment on (its own card and **Family Opportunities**, both): the click opens the page;
+- experiment off, only one of the two on, or not known yet (a new installation, on a page that has not read your Labs
+  list): a confirm dialog, then FamilySearch's **own** opt-in link (the very link the
   "Try It" button on the Labs page carries), whose code turns the experiment on and sends you to
-  the page — the extension never writes the setting itself;
+  the page — the extension never writes the setting itself. FamilySearch's page stays blank for
+  several seconds while it does this; wait for the experiment to open;
 - Shift+click opens the Labs page;
-- should the page still come up as "Page Not Found" (the experiment off on a page the extension
-  had no state for, or an experiment FamilySearch has ended), a yellow banner at the top offers
-  the same opt-in route, or the Labs page.
+- should the page still come up as "Page Not Found", a yellow banner at the top says why and
+  offers the next step: the same opt-in route when the experiment is off, or the Labs page,
+  where *Try It* on **Family Opportunities** turns it on, when the extension believes it is on.
+
+Since December 2026 this experiment is the first of three cards on FamilySearch's **Family
+Opportunities** page (*Families with remaining ordinances*), and FamilySearch keeps more than
+one Labs setting for it. The opt-in therefore runs FamilySearch's link once for each setting
+your account still lacks, one after the other. If FamilySearch regroups the experiment again and
+the row stops opening it, turn it on at FamilySearch Labs yourself and please report it.
 
 Hover the row for the current state. It has its own switch on the settings page (Temple menu).
 

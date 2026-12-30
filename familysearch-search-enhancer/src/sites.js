@@ -2895,27 +2895,39 @@
   // it) the row opens the page and never asks.
   const LABS_ROW_KEY = "familyRemainingOrdinances";
   const LABS_ROW_PAGE = "https://www.familysearch.org/en/temple/family-remaining-ordinances";
-  const LABS_ROW_CONFIRM =
-    "\"Families with Remaining Ordinances\" is a FamilySearch Labs experiment, and it is currently OFF for your account.\n\n" +
-    "OK turns it on through FamilySearch's own Labs page (the same as pressing \"Try It\" there) and then opens it. Cancel leaves everything as it is.";
+  const LABS_ROW_HOW =
+    "OK turns it on through FamilySearch's own Labs page (the same as pressing \"Try It\" there) and then opens it. " +
+    "FamilySearch's page stays blank for several seconds while it does this: wait for the experiment to open. Cancel leaves everything as it is.";
+  const LABS_ROW_CONFIRM = "\"Families with Remaining Ordinances\" is a FamilySearch Labs experiment, and it is currently OFF for your account.\n\n" + LABS_ROW_HOW;
+  // v1.1.16 — the state is not known yet (a new installation, on a page that has not read the
+  // Labs list): the click used to open the page, and an account without the experiment met
+  // FamilySearch's "Well, this is unexpected..." page first (Kevin, 2026-12-29: "this works,
+  // except for the 'This is unexpected' screen"). Now it asks, and takes the opt-in route, which
+  // changes nothing for an account that has the experiment on already.
+  const LABS_ROW_CONFIRM_UNKNOWN =
+    "\"Families with Remaining Ordinances\" is a FamilySearch Labs experiment, and it is not known yet whether it is on for your account.\n\n" + LABS_ROW_HOW;
   function labsRowExp() {
     const x = FSSE.labs && typeof FSSE.labs.experiment === "function" ? FSSE.labs.experiment(LABS_ROW_KEY) : null;
     return {
       pageUrl: x ? x.pageUrl : LABS_ROW_PAGE,
-      optInUrl: x ? x.optInUrl : LABS_ROW_PAGE,
+      // v1.1.15: only the ids the account still lacks (the experiment is several Labs ids now)
+      optInUrl: x ? (typeof FSSE.labs.optInFor === "function" && FSSE.labs.optInFor(LABS_ROW_KEY)) || x.optInUrl : LABS_ROW_PAGE,
       labsHome: FSSE.labs && FSSE.labs.LABS_HOME ? FSSE.labs.LABS_HOME : "https://www.familysearch.org/en/labs/",
     };
   }
+  const labsRowAsks = () => !!(FSSE.labs && typeof FSSE.labs.experiment === "function"); // labs.js is loaded
   // true | false | null (not known yet, or labs.js absent)
   function labsRowState() {
     const x = FSSE.labs && typeof FSSE.labs.experiment === "function" ? FSSE.labs.experiment(LABS_ROW_KEY) : null;
-    return x ? FSSE.labs.isOn(x.id) : null;
+    if (!x) return null;
+    // v1.1.17: on only when every Labs id the page needs is on (the card AND "Family Opportunities")
+    return typeof FSSE.labs.stateOf === "function" ? FSSE.labs.stateOf(LABS_ROW_KEY) : FSSE.labs.isOn(x.id);
   }
   function labsRowTip(on) {
     const base = "Families on your Completed temple ordinances list whose members still need ordinances — a FamilySearch Labs experiment.";
     if (on === true) return base + " The experiment is on for your account. Shift+click opens FamilySearch Labs.";
     if (on === false) return base + " It is OFF for your account: the click offers to turn it on through FamilySearch's own Labs page, then opens it. Shift+click opens FamilySearch Labs.";
-    return base + " It must be turned on at FamilySearch Labs; the click opens it, or offers to turn it on first. Shift+click opens FamilySearch Labs.";
+    return base + " It must be turned on at FamilySearch Labs; the click offers to turn it on there if needed, then opens it. Shift+click opens FamilySearch Labs.";
   }
 
   FSSE.SITES = [
@@ -3274,11 +3286,15 @@
       position: "after",
       tooltip: labsRowTip(null),
       describe: () => labsRowTip(labsRowState()),
-      confirmText: (p, opts) => ((opts && opts.shift) || labsRowState() !== false ? null : LABS_ROW_CONFIRM),
+      confirmText: (p, opts) => {
+        const on = labsRowState();
+        if ((opts && opts.shift) || on === true || !labsRowAsks()) return null;
+        return on === false ? LABS_ROW_CONFIRM : LABS_ROW_CONFIRM_UNKNOWN;
+      },
       buildUrl: (p, opts) => {
         const x = labsRowExp();
         if (opts && opts.shift) return x.labsHome;
-        return labsRowState() === false ? x.optInUrl : x.pageUrl;
+        return labsRowState() === true || !labsRowAsks() ? x.pageUrl : x.optInUrl;
       },
     },
     // (v1.0.42–45 had a fifth temple row here, "Completed Summary" after FamilySearch's own

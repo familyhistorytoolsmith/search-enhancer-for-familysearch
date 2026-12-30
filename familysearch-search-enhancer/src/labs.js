@@ -26,14 +26,16 @@
 // the user's list, writes the preference with FamilySearch's own token, then
 // window.location.replace()s to a `redirectUrl` query parameter (else the experiment's own
 // page; an unknown id or an ended experiment → the Labs home). The Temple row (sites.js) sends
-// the user to that URL, after a confirm dialog, when the experiment is known to be OFF; when it
-// is on (or not known yet) the click opens the experiment page directly. On the experiment's
+// the user to that URL, after a confirm dialog, when the experiment is OFF or (v1.1.16) not known
+// yet; when it is on the click opens the experiment page directly. On the experiment's
 // own page, when FamilySearch's not-found page renders under its address, tick() shows a banner
 // offering the same opt-in route — so nothing ever happens silently, and nothing without a click.
 //
 // Public surface:
-//   FSSE.labs.isOn(id)          → true | false | null (null = not known yet)
-//   FSSE.labs.experiment(key)   → { id, title, path, pageUrl, optInUrl } (null for an unknown key)
+//   FSSE.labs.isOn(id)          → true | false | null (null = not known yet), for one Labs id
+//   FSSE.labs.stateOf(key)      → true only when every id the experiment needs is on (v1.1.17)
+//   FSSE.labs.experiment(key)   → { id, also, title, path, pageUrl, optInUrl } (null for an unknown key)
+//   FSSE.labs.optInFor(key)     → the opt-in address for the ids this account still lacks
 //   FSSE.labs.LABS_HOME         → the Labs page
 //   FSSE.labs.onChange(fn)      → fn(ids) whenever the known list changes
 //   FSSE.labs.tick()            → the experiment-page banner (content.js, every tick)
@@ -46,29 +48,57 @@
   const BANNER_ATTR = "data-fsse-labs-banner";
   const BANNER_PREFIX = "Search Enhancer for FamilySearch: ";
 
-  // The experiments we know. `id` is the Labs card's labId (the Try It link's last path
-  // segment — Kevin read it off the card on 2026-11-04); `site` is the FSSE.SITES id of the row
-  // that opens it (its settings switch gates the banner too); `pathRe` recognises the
-  // experiment's own page under any locale prefix.
+  // The experiments we know. `id` is the Labs card's labId (the last path segment of its Try It /
+  // Turn Off link); `site` is the FSSE.SITES id of the row that opens it (its settings switch
+  // gates the banner too); `pathRe` recognises the experiment's own page under any locale prefix.
+  //
+  // v1.1.15 — FamilySearch regrouped this experiment in December 2026 (Kevin, 2026-12-29: two new
+  // users got the not-found page after the extension's opt-in; "it became one experiment with
+  // three sub experiments"). It is now the first of three cards on FamilySearch's "Family
+  // Opportunities" page (/en/temple/family-opportunities), with an id of its own — Kevin read
+  // E03F4FZZ895TQC0C0TPG0 off that card's Turn Off link — and the page's route needs TWO of
+  // FamilySearch's flags (temple_familyRemainingOrdinances and fco_familyLandingPage, read off
+  // the temple app's script). `id` is the card's own id; `also` lists the other ids the page
+  // needs — the experiment counts as on only with all of them (stateOf, v1.1.17), and the opt-in
+  // turns on those that are not in the user's list: the id of
+  // November 2026, which the Labs list still carries (its opt-in still writes it) and which is
+  // taken to be the "Family Opportunities" experiment the three cards belong to.
   const EXPERIMENTS = {
     familyRemainingOrdinances: {
-      id: "MX7KPMRHCN1ACK3DZ6AGT",
+      id: "E03F4FZZ895TQC0C0TPG0",
+      also: ["MX7KPMRHCN1ACK3DZ6AGT"],
       title: "Families with Remaining Ordinances",
       path: "/en/temple/family-remaining-ordinances",
       pathRe: /^\/(?:[a-z]{2,3}(?:-[a-z]+)?\/)?temple\/family-remaining-ordinances(?:[/?#]|$)/i,
       site: "family-remaining-ordinances",
     },
   };
+  // FamilySearch's own opt-in route (the Labs app's "/:state(on|off)/:labId"), one hop per id:
+  // redirectUrl is read with URLSearchParams and handed to window.location.replace, so a
+  // site-root path works — and so the next hop can be the redirect of the one before. Each hop
+  // is FamilySearch's own page writing one id with FamilySearch's own token.
+  function chain(ids, path) {
+    let url = path;
+    for (let i = ids.length - 1; i >= 0; i--) url = `/en/labs/on/${ids[i]}?redirectUrl=${encodeURIComponent(url)}`;
+    return ORIGIN + url;
+  }
+  const stepsOf = (e) => [e.id].concat(Array.isArray(e.also) ? e.also : []);
   function experiment(key) {
     const e = EXPERIMENTS[key];
     if (!e) return null;
     return {
       ...e,
       pageUrl: ORIGIN + e.path,
-      // FamilySearch's own opt-in route (the Labs app's "/:state(on|off)/:labId"); redirectUrl is
-      // read with URLSearchParams and handed to window.location.replace, so a site-root path works.
-      optInUrl: `${ORIGIN}/en/labs/on/${e.id}?redirectUrl=${encodeURIComponent(e.path)}`,
+      optInUrl: chain(stepsOf(e), e.path), // every id; optInFor() leaves out what is already on
     };
+  }
+  // The opt-in address for what this account still lacks (every id while the list is unknown);
+  // the page itself when nothing is lacking.
+  function optInFor(key) {
+    const e = EXPERIMENTS[key];
+    if (!e) return null;
+    const missing = stepsOf(e).filter((id) => !(state.ids && state.ids.includes(id)));
+    return missing.length ? chain(missing, e.path) : ORIGIN + e.path;
   }
 
   const state = { ids: null, at: 0, from: null, listeners: [], logged: null };
@@ -82,6 +112,14 @@
   function isOn(id) {
     if (!state.ids) return null;
     return state.ids.includes(id);
+  }
+  // v1.1.17 — an experiment counts as on only when EVERY id it needs is in the list (Kevin's
+  // screenshot, 2026-12-30: the card's own id on, "Family Opportunities" off → the row opened
+  // the page directly and FamilySearch answered with its not-found page). true | false | null.
+  function stateOf(key) {
+    const e = EXPERIMENTS[key];
+    if (!e || !state.ids) return null;
+    return stepsOf(e).every((id) => state.ids.includes(id));
   }
 
   // Adopt a list. `from` = "page" (the page's own response — always the freshest, and saved) or
@@ -249,11 +287,11 @@
   }
   function bannerText(exp, on) {
     if (on === true) {
-      return `${BANNER_PREFIX}"${exp.title}" is on for your account, but FamilySearch did not find this page — the experiment may have ended. `;
+      return `${BANNER_PREFIX}"${exp.title}" is on for your account, but FamilySearch did not open this page. In FamilySearch Labs, press Try It on "Family Opportunities", then come back. `;
     }
-    return `${BANNER_PREFIX}this page is the FamilySearch Labs experiment "${exp.title}", which is ${on === false ? "off for your account" : "not turned on for your account"}. `;
+    return `${BANNER_PREFIX}this page is the FamilySearch Labs experiment "${exp.title}", which is ${on === false ? "off for your account" : "not turned on for your account"}. Turning it on takes FamilySearch several seconds on a blank page. `;
   }
-  function showBanner(exp, on) {
+  function showBanner(exp, on, key) {
     const marker = `${exp.id}:${on === true ? "on" : on === false ? "off" : "unknown"}`;
     try {
       const existing = document.querySelector(`[${BANNER_ATTR}]`);
@@ -276,8 +314,9 @@
         b.textContent = "Turn it on and open it";
         b.title = "Through FamilySearch's own Labs page — the same as pressing Try It there.";
         b.addEventListener("click", () => {
-          FSSE.log("labs: banner click → FamilySearch's opt-in page", exp.optInUrl);
-          location.assign(exp.optInUrl);
+          const url = optInFor(key) || exp.optInUrl;
+          FSSE.log("labs: banner click → FamilySearch's opt-in page", url);
+          location.assign(url);
         });
       }
       d.appendChild(b);
@@ -304,13 +343,13 @@
     const els = elements();
     if (FSSE.findSmallestWithText(els, exp.title)) return removeBanner(); // the real page rendered
     if (!notFoundShown(els)) return removeBanner(); // still loading
-    showBanner(exp, isOn(exp.id));
+    showBanner(exp, stateOf(key), key);
   }
 
   if (typeof window !== "undefined" && window.addEventListener && typeof module === "undefined") wire(window);
 
   FSSE.labs = {
-    EXPERIMENTS, LABS_HOME, STORE_KEY, BANNER_ATTR, experiment, isOn, receive, onChange, tick, wire, load, save,
+    EXPERIMENTS, LABS_HOME, STORE_KEY, BANNER_ATTR, experiment, optInFor, isOn, stateOf, receive, onChange, tick, wire, load, save,
     ids: () => state.ids, _state: state, _normalize: normalize, _bannerText: bannerText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FSSE.labs;

@@ -18,7 +18,8 @@ const check = (name, cond, extra) => {
 const wait = () => new Promise((r) => setTimeout(r, 5));
 const J = (x) => JSON.stringify(x);
 
-const ID = "MX7KPMRHCN1ACK3DZ6AGT";
+const ID = "E03F4FZZ895TQC0C0TPG0"; // the card "Families with remaining ordinances" (v1.1.15)
+const GROUP = "MX7KPMRHCN1ACK3DZ6AGT"; // the id of November 2026, turned on with it
 const ORIGIN = "https://www.familysearch.org";
 const PREFS = ORIGIN + "/service/cmn/user-preferences/users/cis.user.MMMM-XXXX/preferences";
 const BATCH = PREFS + "?name=fslabs.labs&name=softLaunch.treeWeb_personR9_sourceCentricDetails&name=tree.cetTest";
@@ -26,7 +27,9 @@ const SINGLE = PREFS + "/fslabs.labs";
 const OTHER = PREFS + "?name=tree.cetTest&name=tree.nameTemplate";
 const SCORES_URL = ORIGIN + "/service/tree/tree-data/quality/person/GJJ3-YGN/scores?treeId=PRIVATE";
 const PAGE_URL = ORIGIN + "/en/temple/family-remaining-ordinances";
-const OPT_IN_URL = ORIGIN + "/en/labs/on/MX7KPMRHCN1ACK3DZ6AGT?redirectUrl=%2Fen%2Ftemple%2Ffamily-remaining-ordinances";
+const HOP = (id, to) => "/en/labs/on/" + id + "?redirectUrl=" + encodeURIComponent(to);
+const OPT_IN_URL = ORIGIN + HOP(ID, HOP(GROUP, "/en/temple/family-remaining-ordinances")); // both ids, one hop each
+const OPT_IN_ONE = ORIGIN + HOP(ID, "/en/temple/family-remaining-ordinances");
 const batchBody = (ids) => J({ "fslabs.labs": { value: ids }, "tree.cetTest": { value: "x" } });
 
 // =========================================================================================
@@ -209,9 +212,16 @@ function fakeWindow(bodyFor) {
   check("the experiment page still loading (no not-found marker, no heading) → no banner yet", body.querySelector(BANNER) === null);
   const nf = body.appendChild(new El("div", "", { "data-testid": "notfound" }));
   nf.appendChild(new El("h4", "Well, this is unexpected..."));
+  // v1.1.17 (Kevin's screenshot, 2026-12-30): the card's id on, "Family Opportunities" off
   L.tick();
   let d = body.querySelector(BANNER);
-  check("state ON + FamilySearch's not-found page → the 'may have ended' banner with an Open FamilySearch Labs button", !!d && /may have ended/.test(d.textContent) && buttonsOf(d).includes("Open FamilySearch Labs") && d.getAttribute("data-fsse-labs-banner") === `${ID}:on`);
+  check("the card on but Family Opportunities off counts as OFF: the banner offers the opt-in, not the Labs page", L.isOn(ID) === true && L.isOn(GROUP) === false && L.stateOf("familyRemainingOrdinances") === false && !!d && /off for your account/.test(d.textContent) && buttonsOf(d).includes("Turn it on and open it") && d.getAttribute("data-fsse-labs-banner") === `${ID}:off`);
+  d.children.find((c) => c.tagName === "BUTTON" && c.textContent === "Turn it on and open it").click();
+  check("… and its button is the one hop that is lacking", J(location.assigned) === J([ORIGIN + HOP(GROUP, "/en/temple/family-remaining-ordinances")]));
+  location.assigned.length = 0;
+  pw.dispatch("message", pageMsg([ID, GROUP]));
+  d = body.querySelector(BANNER);
+  check("state ON + FamilySearch's not-found page → the banner that sends the user to Labs, with an Open FamilySearch Labs button", !!d && /did not open this page\. In FamilySearch Labs, press Try It on "Family Opportunities"/.test(d.textContent) && buttonsOf(d).includes("Open FamilySearch Labs") && d.getAttribute("data-fsse-labs-banner") === `${ID}:on`);
   L.tick();
   check("a second tick keeps the one banner", body.querySelectorAll(BANNER).length === 1 && body.querySelector(BANNER) === d);
   pw.dispatch("message", pageMsg([]));
@@ -246,7 +256,7 @@ function fakeWindow(bodyFor) {
   location.pathname = "/en/tree/person/details/LH18-4BZ";
   L.tick();
   check("leaving the page clears any banner", body.querySelector(BANNER) === null);
-  check("the on/off wording is what the row's user reads", /is on for your account, but FamilySearch did not find this page/.test(L._bannerText(exp, true)) && /which is off for your account/.test(L._bannerText(exp, false)) && /not turned on for your account/.test(L._bannerText(exp, null)));
+  check("the on/off wording is what the row's user reads", /is on for your account, but FamilySearch did not open this page/.test(L._bannerText(exp, true)) && !/ended/.test(L._bannerText(exp, true)) && /several seconds on a blank page/.test(L._bannerText(exp, false)) && /which is off for your account/.test(L._bannerText(exp, false)) && /not turned on for your account/.test(L._bannerText(exp, null)));
 
   // =======================================================================================
   // 3. The Temple row in sites.js, per state
@@ -255,15 +265,28 @@ function fakeWindow(bodyFor) {
   require(path.join(SRC, "fs-collections.js"));
   require(path.join(SRC, "sites.js"));
   const fro = FSSE.SITES.find((s) => s.id === "family-remaining-ordinances");
+  // v1.1.15 — the experiment is several Labs ids now
+  check("the opt-in address is one of FamilySearch's own hops per id, the next hop as the redirect of the one before", exp.optInUrl === OPT_IN_URL && new URL(OPT_IN_URL).searchParams.get("redirectUrl") === HOP(GROUP, "/en/temple/family-remaining-ordinances") && J(exp.also) === J([GROUP]));
+  L.receive([GROUP, "OTHER"], "page");
+  check("an account with only the November id (what the old opt-in wrote): OFF, and the opt-in is the one missing hop", L.isOn(ID) === false && L.optInFor("familyRemainingOrdinances") === OPT_IN_ONE && fro.buildUrl({}, {}) === OPT_IN_ONE && typeof fro.confirmText({}, {}) === "string");
+  L.receive([ID], "page");
+  const OPT_IN_GROUP = ORIGIN + HOP(GROUP, "/en/temple/family-remaining-ordinances");
+  check("an account with the card's own id but not Family Opportunities (v1.1.17): OFF — a question, then the one missing hop", L.isOn(ID) === true && L.stateOf("familyRemainingOrdinances") === false && fro.buildUrl({}, {}) === OPT_IN_GROUP && /OFF for your account/.test(fro.confirmText({}, {})) && /OFF for your account/.test(fro.describe({})));
+  L.receive([ID, GROUP], "page");
+  check("both ids: ON — the click opens the page, no question", L.stateOf("familyRemainingOrdinances") === true && fro.buildUrl({}, {}) === PAGE_URL && fro.confirmText({}, {}) === null);
+  check("nothing lacking → optInFor is the page itself; an unknown key → null", L.optInFor("familyRemainingOrdinances") === PAGE_URL && L.optInFor("nope") === null && L.stateOf("nope") === null);
   L.receive([], "page");
+  check("the confirm question says that FamilySearch's page stays blank for some seconds", /stays blank for several seconds/.test(fro.confirmText({}, {})));
   const q = fro.confirmText({}, {});
   check("row, state OFF: the click goes to FamilySearch's opt-in URL after a confirm question naming Labs and Try It", fro.buildUrl({}, {}) === OPT_IN_URL && typeof q === "string" && /FamilySearch Labs experiment/.test(q) && /OFF for your account/.test(q) && /Try It/.test(q) && /Cancel/.test(q));
   check("row, state OFF: Shift+click → the Labs page, no question", fro.buildUrl({}, { shift: true }) === L.LABS_HOME && fro.confirmText({}, { shift: true }) === null);
   check("row tooltip, state OFF", /OFF for your account/.test(fro.describe({})) && /Shift\+click/.test(fro.describe({})));
-  L.receive([ID], "page");
+  L.receive([ID, GROUP], "page");
   check("row, state ON: the page itself, no question, the tooltip says on", fro.buildUrl({}, {}) === PAGE_URL && fro.confirmText({}, {}) === null && /is on for your account/.test(fro.describe({})));
   L._state.ids = null;
-  check("row, state unknown: the page itself, no question; the static tooltip is the unknown wording", fro.buildUrl({}, {}) === PAGE_URL && fro.confirmText({}, {}) === null && fro.describe({}) === fro.tooltip && /turned on at FamilySearch Labs/.test(fro.tooltip));
+  const qu = fro.confirmText({}, {});
+  check("row, state unknown (v1.1.16): a question that says so, then FamilySearch's opt-in for every id — never straight to a page that may be FamilySearch's not-found page", fro.buildUrl({}, {}) === OPT_IN_URL && typeof qu === "string" && /not known yet whether it is on/.test(qu) && !/currently OFF/.test(qu) && /Try It/.test(qu) && /stays blank for several seconds/.test(qu) && /Cancel/.test(qu));
+  check("row, state unknown: Shift+click → the Labs page, no question; the static tooltip is the unknown wording", fro.buildUrl({}, { shift: true }) === L.LABS_HOME && fro.confirmText({}, { shift: true }) === null && fro.describe({}) === fro.tooltip && /turned on at FamilySearch Labs; the click offers to turn it on there if needed/.test(fro.tooltip));
   const saved = FSSE.labs;
   delete FSSE.labs;
   check("without labs.js the row degrades to the page URL and never asks", fro.buildUrl({}, {}) === PAGE_URL && fro.confirmText({}, {}) === null && fro.describe({}) === fro.tooltip);
