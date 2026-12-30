@@ -26,9 +26,11 @@ the two new pictures (see Screenshots) in the same submission.
 THE STORE COPY IS 1.1.8: the public store page read "Version 1.1.8 · Updated December 26, 2026"
 on 2026-12-29, so that review took under a day, as the 1.1.0 one did (submitted about midnight on
 2026-12-23 / 24, live on the 24th). Nothing is pending.
-NEXT TO UPLOAD: 1.1.14 (the shared ancestors' surnames after the relationship) — committed and
-pushed on 2026-12-29, NO zip built yet. With it, paste the Description again (see the 1.1.14 note
-below); the other two texts are unchanged.
+NEXT TO UPLOAD: `search-enhancer-for-familysearch-v1.1.17.zip` (built 2026-12-30, SHA-256
+`F5B6E86AC9562758881FC0B270E4AF8B7BF2F59B723D845B497069C828883ED7`), NOT uploaded yet. It carries
+the shared ancestors' surnames after the relationship (1.1.14) and the repaired Temple-menu link to
+the Labs experiment "Families with Remaining Ordinances" (1.1.17 — see the note below). With it,
+paste the Description again (see the 1.1.14 note below); the other two texts are unchanged.
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
@@ -80,6 +82,14 @@ page's answer" still covers it). The privacy policy, the help page and the featu
 updated the same day (the help page names 1.1.14): the policy now says the surnames are read
 and kept in memory only. No new permission; the Data usage answer stays "Website content" only.
 1.1.0 is live in the store since 2026-12-24, so nothing is pending and 1.1.8 can be uploaded.
+
+**1.1.17 repairs the Temple-menu link to the Labs experiment (built as 1.1.15–1.1.17):** in
+December 2026 FamilySearch made "Families with Remaining Ordinances" one card of a larger "Family
+Opportunities" experiment, and its page now needs both Labs settings. Up to 1.1.14 the link turns
+on one setting only, so a user who did not have the experiment lands on FamilySearch's not-found
+page. From 1.1.17 the link asks first, then runs FamilySearch's own Labs link once for each
+setting the account lacks. No dashboard text changed for this; no new permission; the Data usage
+answer stays "Website content" only.
 
 ---
 
