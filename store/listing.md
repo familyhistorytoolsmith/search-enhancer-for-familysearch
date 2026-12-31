@@ -19,18 +19,15 @@ Facts behind the choices (read off Google's dashboard docs 2026-10-30) are in CL
 
 Upload the newest `search-enhancer-for-familysearch-v<version>.zip`, built by `build-store-zip.ps1` at the
 repo root (manifest.json at the zip root; the script checks that). Newest:
-`search-enhancer-for-familysearch-v1.1.8.zip` (built 2026-12-25, SHA-256
-`7AFBDD4E5F33E159F9081A3BFD2B72460572FA3D15635DC63B443CF1F8400F32` — 1.1.0 plus the relationship
-under the name). Submitted for review on 2026-12-25, about 23:45 MST, with the three texts and
-the two new pictures (see Screenshots) in the same submission.
-THE STORE COPY IS 1.1.8: the public store page read "Version 1.1.8 · Updated December 26, 2026"
-on 2026-12-29, so that review took under a day, as the 1.1.0 one did (submitted about midnight on
-2026-12-23 / 24, live on the 24th). Nothing is pending.
-NEXT TO UPLOAD: `search-enhancer-for-familysearch-v1.1.17.zip` (built 2026-12-30, SHA-256
-`F5B6E86AC9562758881FC0B270E4AF8B7BF2F59B723D845B497069C828883ED7`), NOT uploaded yet. It carries
-the shared ancestors' surnames after the relationship (1.1.14) and the repaired Temple-menu link to
-the Labs experiment "Families with Remaining Ordinances" (1.1.17 — see the note below). With it,
-paste the Description again (see the 1.1.14 note below); the other two texts are unchanged.
+`search-enhancer-for-familysearch-v1.1.17.zip` (built 2026-12-30, SHA-256
+`F5B6E86AC9562758881FC0B270E4AF8B7BF2F59B723D845B497069C828883ED7`). It carries the shared
+ancestors' surnames after the relationship (1.1.14) and the repaired Temple-menu link to the Labs
+experiment "Families with Remaining Ordinances" (1.1.17 — see the note below). Submitted for
+review on 2026-12-30, about 12:55 MST (19:55 UTC), with the Description pasted again.
+THE STORE COPY IS 1.1.17: the public store page read "Version 1.1.17 · Updated December 31, 2026"
+on 2026-12-31, so that review took under a day, as the 1.1.8 one (submitted 2026-12-25, live on
+the 26th) and the 1.1.0 one (submitted about midnight on 2026-12-23 / 24, live on the 24th) did.
+Nothing is pending.
 The dashboard reads the title, summary, version and icons from the manifest inside.
 
 **The 1.0.30 upload (the first build with "Extend reservations", on by default):** three
