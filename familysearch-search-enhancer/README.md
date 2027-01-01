@@ -499,12 +499,26 @@ switched on (settings → Advanced, together with *Extend reservations* itself),
 the page that expires soonest, but not inside the window, is shown as if it expired in 5 days: its
 line reads "expires in 5 days (demo)" and carries the Extend link. FamilySearch's own "Expires:"
 date is left as it is, and the tooltip gives it. The link opens the confirmation as a demo; **Start
-the demo** then walks through the steps on that relative's Ordinances tab — FamilySearch's Unreserve
-dialog and, when it is offered, its Request dialog are each opened, left up for about three seconds
-while the banner says what a real run would press there, and closed with Cancel. Nothing is
-unreserved or requested, whatever *rehearse only* is set to. A real relative is used because only a
-real relative has an Ordinances tab; rows that really are inside the window keep their ordinary
-Extend link. Switch the demo off again afterwards.
+the demo** then walks through the steps on that relative's Ordinances tab in the order of a real
+run — a first look at FamilySearch's Request dialog, then its Unreserve dialog and its Request
+dialog again, each of the last two left up for about three seconds while the banner says what a
+real run would press there. Every dialog is closed with Cancel. Nothing is unreserved or requested,
+whatever *rehearse only* is set to.
+
+The demo ends the way a real run does: back on My Reservations a green bar reads "Demo success — …
+unreserved and reserved again. New expiry date … (was …)", and its second line says that this was
+only a demo, that nothing was changed on FamilySearch, and what the real expiry date still is. The
+relative's line changes to "extended (demo)" with the pretended new date and no Extend link. That
+date is 120 days from today when the temple holds the first reservation, otherwise two years, which
+is what real runs have given. FamilySearch's own "Reserved:" and "Expires:" lines are never
+rewritten, so they keep the real dates throughout. Reload the page to run the demo again; nothing
+of it is stored.
+
+Two things a demo cannot show, because nothing is really unreserved: the tick box for the ordinance
+in FamilySearch's Request dialog (on some relatives that dialog is titled "In Progress" with a
+disabled Request button), and FamilySearch's own two confirmation messages. A real relative is used
+because only a real relative has an Ordinances tab; rows that really are inside the window keep
+their ordinary Extend link. Switch the demo off again afterwards.
 
 Everything is done with FamilySearch's own buttons in the tab you are looking at; the extension
 sends no request of its own. The steps of a run are kept in that tab only (`sessionStorage`) and are gone
@@ -657,7 +671,7 @@ in a new tab; that page says which version it describes.
 | **Advanced** (collapsed — click the title to show it) | Console diagnostics | On: the extension's `[FSSE]` messages appear in the DevTools console (filter by `FSSE`) — turn it on to paste the lines into a bug report, off again afterwards. While it is on, the Completed Summary's table view also shows its **Copy the findings** button. |
 | | Simulate a FamilySearch Center | Off by default; for testing. On: stand-ins for the two rows FamilySearch lists only on a FamilySearch Center's network are added to Search Records, so the *Ancestry Institution ▸* and *MyHeritage Library Edition ▸* menus can be looked at anywhere. The stand-ins are copies of FamilySearch's own *Ancestry* / *MyHeritage* rows under the other name — the markup a center shows. Their searches open the institution sites, which let you in only at a center; the first entry (*All Collections*) opens the extension's own search there, since no FamilySearch link stands behind a stand-in. |
 | | Extend reservations: rehearse only | Off by default; for testing. On: the Extend link on My Reservations only opens FamilySearch's two dialogs and cancels them — nothing is changed. Left out of the page together with the Temple menu group. |
-| | Extend reservations: demo | Off by default; for showing the feature. On (with *Extend reservations* on): the reservation on My Reservations that expires soonest outside the window is shown as if it expired in 5 days, and its Extend link only opens FamilySearch's two dialogs and cancels them — nothing is changed (see above). Left out of the page together with the Temple menu group. |
+| | Extend reservations: demo | Off by default; for showing the feature. On (with *Extend reservations* on): the reservation on My Reservations that expires soonest outside the window is shown as if it expired in 5 days, and its Extend link only opens FamilySearch's two dialogs and cancels them, then ends with the green bar and an "extended (demo)" line as a real run would — nothing is changed (see above). Left out of the page together with the Temple menu group. |
 
 **The Temple menu group appears only where it applies.** FamilySearch shows the Temple menu to
 church members only, so for everyone else those four switches mean nothing. Each time the

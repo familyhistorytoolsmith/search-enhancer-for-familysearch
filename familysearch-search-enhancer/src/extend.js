@@ -30,6 +30,21 @@
 //                  rehearsal (`job.demo`), whatever "rehearse only" says: FamilySearch's two dialogs
 //                  are opened, left up for DEMO_PAUSE_MS so that they can be seen, and cancelled. A
 //                  made-up person was not an option: only a real relative has an Ordinances tab.
+//   v1.1.18      = THE DEMO ENDS LIKE A REAL RUN (Kevin, 2026-12-31: the yellow closing bar "is a
+//                  little surprising … I would like to have a demo that ends in a green banner so
+//                  that it conveys the idea that all went well. Perhaps with some additional text
+//                  reminding the user that this was only a demo. It would also be great if the added
+//                  reservation transition to a newly updated and extended reservation"; the proposal
+//                  approved the same day). The demo now takes the real run's ORDER (a look at the
+//                  Request dialog first, then Unreserve, then Request — every dialog still closed
+//                  with Cancel), ends in the GREEN bar "Demo success — … New expiry date X (was Y)"
+//                  with a second line that says nothing was changed and names the real date, and the
+//                  row's own line becomes "extended (demo) · new expiry X · N days left" without an
+//                  Extend link. The pretended new date follows what the real runs showed: 120 days
+//                  when the temple holds the first reservation, else two years. That state is page
+//                  memory only (`state.demoDone`) — a reload brings the "expires in 5 days (demo)"
+//                  row back. FamilySearch's own "Reserved:" / "Expires:" texts are still never
+//                  touched (his choice), and FamilySearch's dialogs are not imitated.
 //
 // The text below this line is the step-1 header, kept for the reasoning (its "Extend expiring"
 // button no longer exists — see v1.0.22 above).
@@ -424,6 +439,7 @@
     lastJob: null, // the job of the run that just ended — for "Copy the findings"
     pump: null,
     banner: "",
+    demoDone: null, // v1.1.18 — { pid, expires } once a demo has ended well; this page's memory only
   };
   // A finding of the run: to the console now, and into the job at its next save, so that it
   // survives the page loads of a run (v1.0.9 — Kevin's first rehearsal lost every line logged on
@@ -472,6 +488,21 @@
     const d = Object.assign({}, c, { demo: true, realExpires: c.expires, expires: new Date(t.getFullYear(), t.getMonth(), t.getDate() + DEMO_DAYS), days: DEMO_DAYS, inWindow: true });
     d.flags = Object.assign({}, c.flags, { long: false });
     d.flagged = !!(d.flags.doubt || d.flags.blocked);
+    return d;
+  }
+  // v1.1.18 — the date a demo pretends the reservation was extended to: what the real runs gave
+  // (2026-11-26) — 120 days when the temple holds the first reservation, else two years.
+  function demoNewExpiry(short, now) {
+    const t = midnight(now || new Date());
+    return short ? new Date(t.getFullYear(), t.getMonth(), t.getDate() + NEW_TERM_DAYS) : new Date(t.getFullYear() + 2, t.getMonth(), t.getDate());
+  }
+  // The demo's relative after the demo: shown as extended to that date, with nothing to press.
+  function demoDoneOf(c, done, now) {
+    const d = demoOf(c, now);
+    d.demoDone = true;
+    d.expires = done.expires;
+    d.days = daysBetween(now || new Date(), done.expires);
+    d.inWindow = false;
     return d;
   }
   const pathNow = () => (typeof location !== "undefined" && location.pathname) || "";
@@ -692,7 +723,9 @@
     // inside the window (one FamilySearch's data would refuse is passed over).
     const pick = !plain && demoOn() ? rendered.filter((r) => r.c.extendable && !r.c.inWindow && !r.c.flags.blocked).sort((a, b) => a.c.days - b.c.days)[0] : null;
     if (pick) {
-      pick.c = demoOf(pick.c, today);
+      // v1.1.18: after a demo that ended well, the same relative is shown as extended.
+      const done = state.demoDone && state.demoDone.pid === pick.c.pid ? state.demoDone : null;
+      pick.c = done ? demoDoneOf(pick.c, done, today) : demoOf(pick.c, today);
       byPid.set(pick.c.pid, pick.c);
     }
     const demoPid = pick ? pick.c.pid : null;
@@ -705,6 +738,8 @@
   const CHIP_CSS = "display:inline-block;padding:1px 8px;border-radius:10px;font:600 12px/1.5 system-ui,Arial,sans-serif;margin-right:8px;";
   function chipLook(c) {
     if (c.days == null) return { text: "", css: "" };
+    // v1.1.18: the demo's relative after the demo — a green chip and the pretended new date.
+    if (c.demoDone) return { text: "extended (demo)", css: CHIP_CSS + "background:#e6f4ea;color:#1b5e20;", more: `new expiry ${fmtDate(c.expires)} \u00b7 ${c.days} days left` };
     if (!c.inWindow) return { text: `${c.days} days left`, css: "font:12px/1.5 system-ui,Arial,sans-serif;color:#667;margin-right:8px;" };
     const red = c.days <= 3;
     return { text: daysText(c.days) + (c.demo ? " (demo)" : ""), css: CHIP_CSS + (red ? "background:#fde7e9;color:#b3261e;" : "background:#fff4ce;color:#8a5a00;") };
@@ -721,7 +756,7 @@
     // the days left and nothing to press.
     const offered = c.extendable && c.inWindow;
     const win = windowDays();
-    const sig = [c.pid, look.text, look.css, offered ? 1 : 0, win].join("|");
+    const sig = [c.pid, look.text, look.css, look.more || "", offered ? 1 : 0, win].join("|");
     if (wrap && wrap._fsseSig === sig) return true;
     if (wrap) wrap.remove();
     wrap = el("div", "margin:4px 0 2px;");
@@ -732,7 +767,13 @@
       const chip = el("span", look.css, look.text);
       if (!offered && c.extendable) chip.title = `Extend is offered within ${win} days of the expiry date (a setting).`;
       if (c.demo) chip.title = `Demo (an Advanced setting): the real expiry date is ${fmtDate(c.realExpires)}.`;
+      if (c.demoDone) chip.title = `Demo: nothing was changed on FamilySearch. The real expiry date is still ${fmtDate(c.realExpires)}. Reload the page to run the demo again.`;
       wrap.appendChild(chip);
+      if (look.more) {
+        const more = el("span", "font:12px/1.5 system-ui,Arial,sans-serif;color:#667;margin-right:8px;", look.more);
+        more.title = chip.title;
+        wrap.appendChild(more);
+      }
     }
     if (offered) {
       const a = el("a", LINK_CSS, "↻ Extend");
@@ -759,6 +800,7 @@
       : `Rehearsal: opens FamilySearch's dialogs and cancels them. Nothing is changed. ${what}`;
   }
   function syncList() {
+    if (state.demoDone && !demoOn()) state.demoDone = null; // the demo switched off: nothing of it is kept
     const m = model();
     let chips = 0;
     for (const r of m.rendered) if (syncRow(r)) chips++;
@@ -820,7 +862,7 @@
     } else if (demo) {
       para(
         `Demo: this reservation really expires on ${fmtDate(c.realExpires)}. ` +
-          "The demo opens FamilySearch's Unreserve and Request dialogs on this relative's Ordinances tab, shows each for a moment and cancels it. Nothing is changed."
+          "The demo opens FamilySearch's Unreserve and Request dialogs on this relative's Ordinances tab, shows each for a moment and cancels it, then ends here the way a real run does. Nothing is changed."
       );
     } else {
       para("Rehearsal: opens FamilySearch's Unreserve and Request dialogs on this relative's Ordinances tab, then cancels them. Nothing is changed.");
@@ -938,6 +980,7 @@
       const j = newJob(Object.assign({}, c, { demo: false }), t, false);
       j.demo = true;
       j.queue[0].realExpires = fmtDate(c.realExpires);
+      j.queue[0].short = !!(c.flags && c.flags.short); // v1.1.18: decides the pretended new term
       return j;
     }
     return {
@@ -1213,7 +1256,9 @@
           return { type: "navigate", url: ordUrl(cur.pid) };
         }
         // The real run first looks at the Request dialog (request-peek); a rehearsal goes on as before.
-        if (snap.pageReady || waited > 2 * STEP_TIMEOUT_MS) return { type: "goto", phase: job.rehearsal ? "unreserve-open" : "request-peek", report: "page" };
+        // v1.1.18: a demo takes the real run's order — its own look at the Request dialog first
+        // (peek-open / peek-look: opened and closed with Cancel, nothing read into a decision).
+        if (snap.pageReady || waited > 2 * STEP_TIMEOUT_MS) return { type: "goto", phase: job.demo ? "peek-open" : job.rehearsal ? "unreserve-open" : "request-peek", report: "page" };
         return { type: "wait" };
       case "unreserve-open":
         if (snap.unreserveForm) return { type: "goto", phase: "unreserve-look" };
@@ -1228,24 +1273,34 @@
         if (!job.clicked) return { type: "click", target: "unreserveCancel" };
         if (waited > STEP_TIMEOUT_MS) return { type: "fail", reason: "FamilySearch's Unreserve dialog did not close after Cancel — close it yourself; nothing was unreserved" };
         return { type: "wait" };
-      case "request-open":
-        if (snap.reserveForm) return { type: "goto", phase: "request-look" };
-        if (snap.requestButton.found && !snap.requestButton.disabled && !job.clicked) return { type: "click", target: "requestButton" };
-        if (waited > (snap.requestButton.found && !snap.requestButton.disabled ? STEP_TIMEOUT_MS : 3000)) {
+      case "peek-open":
+      case "request-open": {
+        const peek = job.phase === "peek-open";
+        if (snap.reserveForm) return { type: "goto", phase: peek ? "peek-look" : "request-look" };
+        const offered = snap.requestButton.found && !snap.requestButton.disabled;
+        if (offered && !job.clicked) return { type: "click", target: "requestButton" };
+        // A demo whose first look found Request not offered does not wait for it a second time.
+        const seen = (job.results[job.i] || {}).peek;
+        const patience = offered ? STEP_TIMEOUT_MS : !peek && job.demo && seen && seen !== "dialog found" ? 800 : 3000;
+        if (waited > patience) {
           const why = !snap.requestButton.found
             ? "no Request button (expected while everything is still reserved)"
             : snap.requestButton.disabled
               ? "the Request button is disabled (expected while everything is still reserved)"
               : "the dialog did not open";
-          return { type: "goto", phase: "next", result: { request: why } };
+          return { type: "goto", phase: peek ? "unreserve-open" : "next", result: peek ? { peek: why } : { request: why } };
         }
         return { type: "wait" };
-      case "request-look":
-        if (!snap.reserveForm) return { type: "goto", phase: "next", result: { request: "dialog found" } };
-        if (job.demo && !job.clicked && waited < DEMO_PAUSE_MS) return { type: "wait" };
+      }
+      case "peek-look":
+      case "request-look": {
+        const peek = job.phase === "peek-look";
+        if (!snap.reserveForm) return { type: "goto", phase: peek ? "unreserve-open" : "next", result: peek ? { peek: "dialog found" } : { request: "dialog found" } };
+        if (job.demo && !peek && !job.clicked && waited < DEMO_PAUSE_MS) return { type: "wait" };
         if (!job.clicked) return { type: "click", target: "reserveCancel" };
         if (waited > STEP_TIMEOUT_MS) return { type: "fail", reason: "FamilySearch's Request dialog did not close after Cancel — close it yourself; nothing was requested" };
         return { type: "wait" };
+      }
       case "next":
         return { type: "goto", phase: "return", advance: true }; // one relative per run (v1.0.22)
       case "return":
@@ -1543,7 +1598,7 @@
   };
   function showBanner(text, opts) {
     const o = opts || {};
-    const sig = [text, o.kind || "", o.button || "", o.hint || ""].join("|");
+    const sig = [text, o.kind || "", o.button || "", o.hint || "", (o.hintParts || []).join("")].join("|");
     if (state.banner === sig && all(`[${ATTR}="banner"]`).length) return;
     for (const n of all(`[${ATTR}="banner"]`)) n.remove();
     state.banner = sig;
@@ -1565,7 +1620,7 @@
       b.addEventListener("click", o.onClick);
       return b;
     };
-    const parts = (o.hint && HINT[o.hint]) || null;
+    const parts = o.hintParts || (o.hint && HINT[o.hint]) || null; // `hintParts` = a second line of the caller's own (the demo's)
     const inHint = !!(o.button && parts && parts.length > 1); // the button belongs to the hint's sentence
     if (o.button && !inHint) d.appendChild(button());
     if (parts) {
@@ -1610,9 +1665,13 @@
     return: "back to My Reservations for the new expiry date",
   };
   // What the demo says while one of FamilySearch's dialogs is up: where a real run would press.
+  // v1.1.18: the other steps of a demo read as the real run's do.
   const DEMO_PHASE_TEXT = {
+    "peek-open": "checking the Request dialog first",
+    "peek-look": "checking the Request dialog first",
     "unreserve-look": "the Unreserve dialog — a real run presses Unreserve here; the demo cancels",
     "request-look": "the Request dialog — a real run requests the same ordinances here; the demo cancels",
+    return: "back to My Reservations for the new expiry date",
   };
   function progressText(job) {
     const cur = job.queue[Math.min(job.i, job.queue.length - 1)];
@@ -1623,7 +1682,11 @@
   function summaryText(job) {
     if (job.demo) {
       const q = job.queue[0];
-      return `Demo finished, nothing was changed — ${q ? q.name : ""}: a real run ends here with the new expiry date.`;
+      const r = job.results[0] || {};
+      // v1.1.18: the real run's closing line with "Demo" before it — when the demo got as far as
+      // FamilySearch's Unreserve dialog; the second line of the bar says that nothing was changed.
+      if (q && r.demoOk && r.now) return `Demo success — ${q.name}: ${q.ords.join(", ")} unreserved and reserved again. New expiry date ${r.now} (was ${q.expires}).`;
+      return `Demo finished, nothing was changed — ${q ? q.name : ""}: FamilySearch's Unreserve dialog did not open, so the steps could not be shown.`;
     }
     if (!job.rehearsal) {
       const q = job.queue[0];
@@ -1806,6 +1869,16 @@
       // not show the relative, so nothing can be said).
       if (act.reserved) job.queue.forEach((q, i) => job.results[i] && (job.results[i].missing = act.reserved[q.pid] ? q.ords.filter((l) => !act.reserved[q.pid].includes(l)) : null));
       const lost = !job.rehearsal && job.queue.some((q, i) => (job.results[i] || {}).ok && ((job.results[i].missing || []).length > 0));
+      // v1.1.18 — a demo that got as far as FamilySearch's Unreserve dialog ends like a real run:
+      // a pretended new expiry date, kept in this page's memory so that the row shows it too.
+      const dq = job.demo ? job.queue[0] : null;
+      const demoOk = !!dq && (job.results[0] || {}).unreserve === "dialog found";
+      if (demoOk) {
+        const d = demoNewExpiry(dq.short, new Date(now));
+        job.results[0] = Object.assign({}, job.results[0], { demoOk: true, now: fmtDate(d) });
+        state.demoDone = { pid: dq.pid, expires: d };
+        note(`demo: the pretended new expiry date is ${fmtDate(d)} (${dq.short ? NEW_TERM_DAYS + " days" : "two years"} from today, as the real runs gave); the real expiry date is unchanged: ${dq.realExpires}`);
+      }
       const text = summaryText(job);
       note(text);
       saveJob(job, now);
@@ -1814,9 +1887,11 @@
       stopPump();
       const real = !job.rehearsal && !job.demo;
       const done = real && !lost && job.queue.some((q, i) => (job.results[i] || {}).ok);
-      const kind = lost ? "error" : done ? "ok" : "";
+      const kind = lost ? "error" : done || demoOk ? "ok" : "";
       const hint = lost ? "check" : done ? "ok" : real ? "help" : "plain";
-      showBanner(text, { button: "Copy the findings", onClick: copyFindings, kind, lead: true, hint });
+      const hintParts = demoOk ? [`This was only a demo: nothing was changed on FamilySearch, and the real expiry date is still ${dq.realExpires}. Close this bar with the \u00d7 on the right.`] : null;
+      showBanner(text, { button: "Copy the findings", onClick: copyFindings, kind, lead: true, hint, hintParts });
+      if (demoOk && isReservationsPage()) syncList(); // the row's line follows at once
       return act;
     }
     return act;
@@ -1888,7 +1963,7 @@
     parseDate, daysBetween, fmtDate, daysText, parseRowTexts, fromPage, fromData, merge, flagsOf, decorate, flagTexts,
     isReservationsPage, ordinancesPid, ordUrl, receive, findRows, model, syncList, openDialog, closeDialog, removeAll,
     newJob, loadJob, saveJob, clearJob, startJob, nextAction, advance, snapshot, step, findUnreserveOpener, describeForm, inventory,
-    progressText, summaryText, findingsText, copyFindings, readRow, tick, enabled, windowDays, demoOn, demoOf, DEMO_DAYS, DEMO_PAUSE_MS, _state: state, _unnamed: unnamed, _note: note,
+    progressText, summaryText, findingsText, copyFindings, readRow, tick, enabled, windowDays, demoOn, demoOf, demoDoneOf, demoNewExpiry, DEMO_DAYS, DEMO_PAUSE_MS, _state: state, _unnamed: unnamed, _note: note,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = FSSE.extend;
 })();

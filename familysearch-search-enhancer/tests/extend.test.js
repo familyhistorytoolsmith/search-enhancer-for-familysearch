@@ -1110,8 +1110,8 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
     E.syncList();
     lineOf("L7M5-WLQ").children[1].click();
     check("its Extend link → our dialog as a demo: the real date, what happens, \"Nothing is changed\", one short paragraph, the box ticked",
-      !!dialog() && /^Extend this reservation — demo/.test(dialog().textContent) && dialog().textContent.includes(`really expires on ${inDays(38)}`) && /cancels it\. Nothing is changed\./.test(dialog().textContent) &&
-      dialog().querySelectorAll("p")[0].textContent.length < 260 && ticks().length === 1 && ticks()[0].checked === true, dialog() && dialog().textContent.slice(0, 300));
+      !!dialog() && /^Extend this reservation — demo/.test(dialog().textContent) && dialog().textContent.includes(`really expires on ${inDays(38)}`) && /cancels it, then ends here the way a real run does\. Nothing is changed\./.test(dialog().textContent) &&
+      dialog().querySelectorAll("p")[0].textContent.length < 280 && ticks().length === 1 && ticks()[0].checked === true, dialog() && dialog().textContent.slice(0, 300));
     check("…with \"Start the demo\" — and no button of the real run, although the real run is switched on", E.isReal() === true && !!dialog().querySelectorAll("button").find((b) => b.textContent === "Start the demo") && !dialog().querySelectorAll("button").find((b) => /Unreserve and request again|Rehearse/.test(b.textContent)));
     press("Start the demo");
     const dj = E.loadJob();
@@ -1120,22 +1120,37 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
       loc.assigned.length === 1 && loc.assigned[0] === ORIGIN + "/en/tree/person/ordinances/L7M5-WLQ", J(dj));
     // the engine: a demo leaves each dialog up for a moment, then presses Cancel — never a submit
     const mkD = (phase, extra) => Object.assign(mk(phase, extra), { demo: true });
+    const offered = { found: true, disabled: false };
     check("engine: the Unreserve dialog stays up for the pause, then CANCEL is pressed; the same for Request",
       A(mkD("unreserve-look"), snap({ unreserveForm: true })).type === "wait" && A(mkD("unreserve-look"), snap({ unreserveForm: true, now: T0 + E.DEMO_PAUSE_MS + 1 })).target === "unreserveCancel" &&
       A(mkD("request-look"), snap({ reserveForm: true })).type === "wait" && A(mkD("request-look"), snap({ reserveForm: true, now: T0 + E.DEMO_PAUSE_MS + 1 })).target === "reserveCancel" &&
       A(mk("unreserve-look"), snap({ unreserveForm: true })).target === "unreserveCancel");
+    // v1.1.18 — the real run's order: a look at the Request dialog first, closed again at once
+    check("engine, v1.1.18: a demo starts like a real run, with a look at the Request dialog — opened, and cancelled without a pause; a plain rehearsal goes on as before",
+      A(mkD("open"), snap()).phase === "peek-open" && A(mk("open"), snap()).phase === "unreserve-open" &&
+      A(mkD("peek-open"), snap({ requestButton: offered })).target === "requestButton" && A(mkD("peek-open"), snap({ reserveForm: true })).phase === "peek-look" &&
+      A(mkD("peek-look"), snap({ reserveForm: true })).target === "reserveCancel" && A(mkD("peek-look"), snap()).phase === "unreserve-open" && A(mkD("peek-look"), snap()).result.peek === "dialog found");
+    check("engine, v1.1.18: Request not offered at the first look → on to Unreserve after three seconds, and the second look does not wait as long again",
+      A(mkD("peek-open"), snap({ now: T0 + 2000 })).type === "wait" && A(mkD("peek-open"), snap({ now: T0 + 3100 })).phase === "unreserve-open" && /^no Request button/.test(A(mkD("peek-open"), snap({ now: T0 + 3100 })).result.peek) &&
+      A(mkD("request-open", { results: [{ peek: "no Request button (expected while everything is still reserved)" }] }), snap({ now: T0 + 900 })).phase === "next" &&
+      A(mkD("request-open", { results: [{ peek: "dialog found" }] }), snap({ now: T0 + 900 })).type === "wait" && A(mk("request-open"), snap({ now: T0 + 900 })).type === "wait");
     check("engine: a demo never presses a submit button and never enters the real run's steps",
-      mkD("open").rehearsal === true && A(mkD("open"), snap()).phase === "unreserve-open" &&
-      ["open", "unreserve-open", "unreserve-look", "request-open", "request-look", "next", "return"].every((p) => [snap(), snap({ now: T0 + 20000, unreserveForm: true, reserveForm: true, unreserveOpener: true, requestButton: { found: true, disabled: false } })].every((s) => !/submit/i.test(J(A(mkD(p), s))))));
-    check("the banner of a demo says where a real run would press",
+      mkD("open").rehearsal === true &&
+      ["open", "peek-open", "peek-look", "unreserve-open", "unreserve-look", "request-open", "request-look", "next", "return"].every((p) => [snap(), snap({ now: T0 + 20000, unreserveForm: true, reserveForm: true, unreserveOpener: true, requestButton: offered })].every((s) => !/submit|request-peek|-set|-wait|-check/i.test(J(A(mkD(p), s))))));
+    check("the banner of a demo reads like a real run's, and says where a real run would press",
+      E.progressText(mkD("peek-open")) === "demo — A: checking the Request dialog first. Nothing is changed." &&
       E.progressText(mkD("unreserve-look")) === "demo — A: the Unreserve dialog — a real run presses Unreserve here; the demo cancels. Nothing is changed." &&
       E.progressText(mkD("request-look")) === "demo — A: the Request dialog — a real run requests the same ordinances here; the demo cancels. Nothing is changed." &&
-      E.progressText(mkD("unreserve-open")) === "demo — A: opening the Unreserve dialog. Nothing is changed.");
+      E.progressText(mkD("unreserve-open")) === "demo — A: opening the Unreserve dialog. Nothing is changed." &&
+      E.progressText(mkD("return")) === "demo — A: back to My Reservations for the new expiry date. Nothing is changed.");
+    check("v1.1.18: the pretended new term is what the real runs gave — 120 days where the temple holds the first reservation, else two years",
+      E.fmtDate(E.demoNewExpiry(true, new Date(2026, 10, 26))) === "26 March 2027" && E.fmtDate(E.demoNewExpiry(false, new Date(2026, 10, 26))) === "26 November 2028" && E.fmtDate(E.demoNewExpiry(true, new Date(2026, 11, 31))) === "30 April 2027");
     // one whole demo on a fake Ordinances tab
     loc.pathname = "/en/tree/person/ordinances/L7M5-WLQ";
     body.textContent = "";
     let pressed = 0;
     let cancelled = 0;
+    let reqCancelled = 0;
     const openerD = h("button", "Unreserve", { "data-testid": "unreserve-button" });
     openerD.addEventListener("click", () => {
       const form = h("form", "", { "data-testid": "unreserve-form" });
@@ -1146,29 +1161,76 @@ const dataOrd = (type, o) => Object.assign({ type, status: "Reserved", canUnrese
       form.add(h("h2", "Unreserve Ordinances"), h("input", "", { type: "checkbox", "data-testid": "L7M5-WLQ_INITIATORY_ENDOWMENT", checked: "" }), cancel, submit);
       body.add(form);
     });
-    body.add(openerD);
+    const requestD = h("button", "In Progress", { "data-testid": "ordinance-request-button" });
+    requestD.addEventListener("click", () => {
+      const form = h("form", "", { "data-testid": "reserve-form" });
+      const cancel = h("button", "Cancel", { "data-testid": "reserve-cancel-button" });
+      const submit = h("button", "Request", { "data-testid": "reserve-dialog-request-button", disabled: "" });
+      cancel.addEventListener("click", () => { reqCancelled++; form.remove(); });
+      submit.addEventListener("click", () => pressed++);
+      form.add(h("h2", "In Progress"), cancel, submit);
+      body.add(form);
+    });
+    body.add(openerD, requestD);
     let td = Date.now() + 1000;
-    const stepD = (ms) => (E.step((td += ms || 200)) || {}).type;
-    const seqD = [stepD(), stepD(), stepD(), stepD()];
-    check("on the tab: page read → Unreserve opened → its dialog up, and left up", seqD.join(",") === "goto,click,goto,wait" && body.querySelectorAll('[data-testid="unreserve-form"]').length === 1 && cancelled === 0, seqD.join(","));
+    const stepD = (ms) => (E.step((td += ms || 800)) || {}).type;
+    const forms = (id) => body.querySelectorAll(`[data-testid="${id}"]`).length;
+    const seqP = [stepD(), stepD(), stepD(), stepD(), stepD()];
+    check("on the tab, v1.1.18: page read → the Request dialog opened and cancelled at once (the real run's first look)", seqP.join(",") === "goto,click,goto,click,goto" && reqCancelled === 1 && forms("reserve-form") === 0 && cancelled === 0, seqP.join(","));
+    const seqD = [stepD(), stepD(), stepD()];
+    check("…then Unreserve opened → its dialog up, and left up", seqD.join(",") === "click,goto,wait" && forms("unreserve-form") === 1 && cancelled === 0, seqD.join(","));
     check("…while the banner says what a real run would do here", /Search Enhancer: demo — Samuel Roberts: the Unreserve dialog — a real run presses Unreserve here; the demo cancels\. Nothing is changed\./.test(ours("banner")[0].textContent), ours("banner")[0].textContent);
-    check("after the pause Cancel is pressed and the dialog is gone", stepD(E.DEMO_PAUSE_MS + 100) === "click" && cancelled === 1 && body.querySelectorAll('[data-testid="unreserve-form"]').length === 0 && pressed === 0);
-    const restD = [stepD(), stepD(), stepD(3100), stepD(), stepD()];
-    check("then Request (not offered while everything is reserved), and back to My Reservations", restD.join(",") === "goto,wait,goto,goto,navigate" && loc.assigned[1] === ORIGIN + "/en/temple/reservations/", restD.join(","));
+    check("after the pause Cancel is pressed and the dialog is gone", stepD(E.DEMO_PAUSE_MS + 100) === "click" && cancelled === 1 && forms("unreserve-form") === 0 && pressed === 0);
+    const seqR = [stepD(), stepD(), stepD(), stepD()];
+    check("then the Request dialog again, left up as well", seqR.join(",") === "goto,click,goto,wait" && forms("reserve-form") === 1 && reqCancelled === 1 && /the Request dialog — a real run requests the same ordinances here; the demo cancels/.test(ours("banner")[0].textContent), seqR.join(","));
+    const restD = [stepD(E.DEMO_PAUSE_MS + 100), stepD(), stepD(), stepD()];
+    check("…cancelled after the pause, and back to My Reservations", restD.join(",") === "click,goto,goto,navigate" && reqCancelled === 2 && forms("reserve-form") === 0 && pressed === 0 && loc.assigned[1] === ORIGIN + "/en/temple/reservations/", restD.join(","));
     loc.pathname = "/en/temple/reservations/";
     buildList();
     const finD = stepD();
-    check("there the demo ends: the job gone, one line that nothing was changed — and FamilySearch's Unreserve was never pressed",
-      finD === "finish" && E.loadJob() === null && ours("banner")[0].querySelectorAll("strong")[0].textContent === "Demo finished, nothing was changed" && / — Samuel Roberts: a real run ends here with the new expiry date\. $/.test(ours("banner")[0].textContent) && /#fff4ce/.test(ours("banner")[0].style.cssText) && ours("banner")[0].querySelectorAll("button")[0].textContent === "Copy the findings" && pressed === 0, ours("banner")[0] && ours("banner")[0].textContent);
-    check("the findings of a demo say that it was one", /extend-reservation demo findings\nDemo finished, nothing was changed/.test(E.findingsText(E._state.lastJob)) && /demo started for L7M5-WLQ/.test(E.findingsText(E._state.lastJob)));
+    const barD = ours("banner")[0];
+    const twoYears = E.fmtDate(new Date(today.getFullYear() + 2, today.getMonth(), today.getDate()));
+    // v1.1.18 (Kevin, 2026-12-31: "a demo that ends in a green banner … some additional text reminding the user that this was only a demo")
+    check("v1.1.18: there the demo ends like a real run — a GREEN bar \"Demo success\" with the pretended new date and the pretended old one",
+      finD === "finish" && E.loadJob() === null && barD.querySelectorAll("strong")[0].textContent === "Demo success" && /#e6f4ea/.test(barD.style.cssText) &&
+      barD.textContent.includes(` — Samuel Roberts: I, E unreserved and reserved again. New expiry date ${twoYears} (was ${inDays(5)}).`) && pressed === 0, barD && barD.textContent);
+    check("…its second line says that it was only a demo, that nothing was changed, the REAL date, and how to close the bar; Copy the findings is there",
+      ours("banner-hint").length === 1 && ours("banner-hint")[0].textContent === `This was only a demo: nothing was changed on FamilySearch, and the real expiry date is still ${inDays(38)}. Close this bar with the × on the right.` &&
+      barD.querySelectorAll("button")[0].textContent === "Copy the findings", ours("banner-hint")[0] && ours("banner-hint")[0].textContent);
+    // "It would also be great if the added reservation transition to a newly updated and extended reservation."
+    dm = E.syncList();
+    const lineD = lineOf("L7M5-WLQ");
+    check("v1.1.18: the row's own line turns into the extended state — a green chip, the pretended new date and days left, and no Extend link",
+      lineD.children.length === 2 && lineD.children[0].textContent === "extended (demo)" && /#e6f4ea/.test(lineD.children[0].style.cssText) && lineD.children[1].textContent === `new expiry ${twoYears} · ${E.daysBetween(today, new Date(today.getFullYear() + 2, today.getMonth(), today.getDate()))} days left` &&
+      !/Extend/.test(lineD.textContent.replace("extended", "")) && ours("row").filter((n) => /\(demo\)/.test(n.textContent)).length === 1, lineD.textContent);
+    check("…its tooltip gives the real date and how to run the demo again; FamilySearch's own \"Expires:\" text is still not touched",
+      lineD.children[0].title === `Demo: nothing was changed on FamilySearch. The real expiry date is still ${inDays(38)}. Reload the page to run the demo again.` && fsExpires("L7M5-WLQ") === "Expires: " + inDays(38));
+    const dd = dm.byPid.get("L7M5-WLQ");
+    check("…the relative is outside the window now (nothing to press, no dialog), and only he is shown so",
+      dd.demo === true && dd.demoDone === true && dd.inWindow === false && E.openDialog(dd) === null && !dm.expiring.some((c) => c.pid === "L7M5-WLQ") && lineOf("G7W9-WCV").children[0].textContent === "expires in 5 days" && lineOf("GDW3-13W").children[0].textContent === "175 days left");
+    check("the findings of a demo say that it was one, and give the pretended and the real date",
+      /extend-reservation demo findings\nDemo success — Samuel Roberts/.test(E.findingsText(E._state.lastJob)) && /demo started for L7M5-WLQ/.test(E.findingsText(E._state.lastJob)) &&
+      E.findingsText(E._state.lastJob).includes(`demo: the pretended new expiry date is ${twoYears} (two years from today, as the real runs gave); the real expiry date is unchanged: ${inDays(38)}`) && /L7M5-WLQ: peek — dialog found/.test(E.findingsText(E._state.lastJob)));
+    // A reload is a new document: the page's memory is empty and the demo can be run again.
+    E._state.demoDone = null;
+    dm = E.syncList();
+    check("v1.1.18: nothing of it is stored — after a reload the row reads \"expires in 5 days (demo)\" with its Extend link again",
+      lineOf("L7M5-WLQ").children[0].textContent === "expires in 5 days (demo)" && lineOf("L7M5-WLQ").children[1].textContent === "↻ Extend" && !/demoDone/.test(J(E._state.lastJob)));
+    // A demo that could not show the steps stays yellow and says so.
+    const noDlg = Object.assign(mkD("return"), { i: 1, results: [{ unreserve: "no Unreserve control found", request: "no Request button (expected while everything is still reserved)" }] });
+    noDlg.queue[0].name = "Samuel Roberts";
+    check("a demo in which FamilySearch's Unreserve dialog never opened does not claim success",
+      E.summaryText(noDlg) === "Demo finished, nothing was changed — Samuel Roberts: FamilySearch's Unreserve dialog did not open, so the steps could not be shown.");
     // A real run of another day, with the demo still switched on: the new expiry date it reports is
     // read off the list as FamilySearch shows it, never the pretended one.
     const realJob = E.newJob(E.model(null, true).byPid.get("L7M5-WLQ"), null, true);
     check("a real run reads the list without the demo: the true date, even for the relative the demo has picked",
       E.model().byPid.get("L7M5-WLQ").demo === true && E.model(null, true).demoPid === null && realJob.rehearsal === false && realJob.demo === undefined && E.snapshot(Date.now(), realJob).expiry["L7M5-WLQ"] === inDays(38));
+    E._state.demoDone = { pid: "L7M5-WLQ", expires: new Date(today.getFullYear() + 2, today.getMonth(), today.getDate()) };
+    check("…also after a demo has ended: the real run still reads the true date", E.model().byPid.get("L7M5-WLQ").demoDone === true && E.snapshot(Date.now(), realJob).expiry["L7M5-WLQ"] === inDays(38));
     values["temple.extendDemo"] = false;
     dm = E.syncList();
-    check("demo switched off: the pretended line is gone, the row shows its real days again", dm.demoPid === null && lineOf("L7M5-WLQ").children.length === 1 && lineOf("L7M5-WLQ").children[0].textContent === "38 days left" && E.openDialog(dm.byPid.get("L7M5-WLQ")) === null);
+    check("demo switched off: the pretended line is gone, the row shows its real days again, and the ended demo is forgotten", dm.demoPid === null && E._state.demoDone === null && lineOf("L7M5-WLQ").children.length === 1 && lineOf("L7M5-WLQ").children[0].textContent === "38 days left" && E.openDialog(dm.byPid.get("L7M5-WLQ")) === null);
     values["temple.extendRehearsal"] = true;
   }
 
